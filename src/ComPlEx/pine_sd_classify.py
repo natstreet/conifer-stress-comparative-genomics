@@ -26,10 +26,9 @@ PI_SD = f"{DEP}/Orthogroups/pine_all_in_duplicated_blocks_PGset.tsv.gz"
 OUT   = "results/integration/pine_sd_gene_class.tsv"
 
 def pair_exact(genes_ordered, sd_set):
-    """The Ka/Ks representative pair (kaks_within_species_sd.py): first two SD genes, else first two genes."""
+    """The dated SD pair (as kaks_within_species_sd.py): the first two genes on the SD list; none if fewer than two."""
     ins = [g for g in genes_ordered if g in sd_set]
     if len(ins) >= 2:            return ins[:2]
-    if len(genes_ordered) >= 2:  return genes_ordered[:2]
     return []
 
 def expr_universe(*files):

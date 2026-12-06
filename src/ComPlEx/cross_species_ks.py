@@ -3,7 +3,9 @@
 Cross-species 1:1 ortholog PAIR LIST for P. abies vs P. sylvestris (the integration backbone).
 Enumerates two pair sets:
   (a) SD gene pairs vs their pine ortholog(s)
-  (b) all qualifying 1:1 single-copy background pairs
+  (b) all strict 1:1 pairs (background_1to1): one spruce + one pine gene in a row of the OrthoFinder
+      pairwise table, neither gene in any other row, both genes in one orthogroup of the 27-species run
+      (doc/genes_ortholog_categories.tsv); CDS present and alignable
 
 This emits the pair list only; all dN/dS in the paper is PAML yn00 (cross_species_dnds_yn00.tsv).
 The CDS load and pairwise alignment serve as the pair-qualification filter: a pair is emitted iff
@@ -99,24 +101,46 @@ print(f"  {len(pine_cds):,} pine CDS sequences", flush=True)
 
 # ── Load ortholog table ───────────────────────────────────────────────────────
 print("Loading ortholog table...", flush=True)
-spruce_to_pine_1to1 = {}   # spruce_gene → pine_gene  (1:1 chromosomal only)
+spruce_to_pine_1to1 = {}   # spruce_gene -> pine_gene (strict 1:1)
 one_to_one_pairs = []
 
-with open(ORTHO_FILE) as f:
-    reader = csv.DictReader(f, delimiter="\t")
-    for row in reader:
-        og = row["Orthogroup"]
-        def clean_genes(raw):
-            return [re.sub(r'\.mRNA\.\d+$', '', x.strip())
-                    for x in raw.split(",") if x.strip()]
-        picea = clean_genes(row["Picea_abies"])
-        pinus = clean_genes(row["Pinus_sylvestris"])
-        pinus_chr = [g for g in pinus if not g.startswith("PS_sUP")]
-        if len(picea) == 1 and len(pinus_chr) == 1:
-            spruce_to_pine_1to1[picea[0]] = pinus_chr[0]
-            one_to_one_pairs.append((picea[0], pinus_chr[0], og))
+def clean_genes(raw):
+    return [re.sub(r'\.mRNA\.\d+$', '', x.strip()) for x in raw.split(",") if x.strip()]
 
-print(f"  {len(one_to_one_pairs):,} 1:1 chromosomal pairs", flush=True)
+# Strict 1:1, judged over the WHOLE pairwise orthologue table: a row with exactly one Norway spruce and
+# one Scots pine gene, where neither gene occurs in any other row (a gene listed in several rows has
+# more than one orthologue). Genes on unplaced scaffolds count like any other gene.
+ortho_rows = []
+with open(ORTHO_FILE) as f:
+    for row in csv.DictReader(f, delimiter="\t"):
+        ortho_rows.append((row["Orthogroup"], clean_genes(row["Picea_abies"]), clean_genes(row["Pinus_sylvestris"])))
+n_rows_sp, n_rows_pi = {}, {}
+for _, picea, pinus in ortho_rows:
+    for g in picea: n_rows_sp[g] = n_rows_sp.get(g, 0) + 1
+    for g in pinus: n_rows_pi[g] = n_rows_pi.get(g, 0) + 1
+# Both genes must also share an orthogroup of the 27-species run that ComPlEx used
+# (doc/genes_ortholog_categories.tsv): ComPlEx only compares genes within one orthogroup, so a pair split
+# across orthogroups (or with a gene in no orthogroup) could never be a co-expressolog.
+OG27_FILE = os.environ.get("OG27_TSV", f"{DEP}/doc/genes_ortholog_categories.tsv")
+og27 = {}
+with open(OG27_FILE) as f:
+    for row in csv.DictReader(f, delimiter="\t", quoting=csv.QUOTE_NONE):
+        if row["species"] in ("Picea_abies", "Pinus_sylvestris") and row["Ortholog_Group"] != "No orthogroup":
+            og27[re.sub(r'\.mRNA\.\d+$', '', row["gene"].strip())] = row["Ortholog_Group"]
+n_strict_4sp = n_split_27sp = 0
+for og, picea, pinus in ortho_rows:
+    if len(picea) == 1 and len(pinus) == 1 and n_rows_sp[picea[0]] == 1 and n_rows_pi[pinus[0]] == 1:
+        n_strict_4sp += 1
+        if og27.get(picea[0]) is None or og27.get(picea[0]) != og27.get(pinus[0]):
+            n_split_27sp += 1
+            continue
+        spruce_to_pine_1to1[picea[0]] = pinus[0]
+        one_to_one_pairs.append((picea[0], pinus[0], og))
+print(f"  strict 1:1 in the 4-species pairwise table: {n_strict_4sp:,}; not in one 27-species orthogroup "
+      f"(excluded): {n_split_27sp:,}", flush=True)
+assert len({a for a, _, _ in one_to_one_pairs}) == len(one_to_one_pairs) == len({b for _, b, _ in one_to_one_pairs})
+
+print(f"  {len(one_to_one_pairs):,} strict 1:1 pairs", flush=True)
 
 # ── Load SD gene pairs ────────────────────────────────────────────────────────
 print("Loading SD pairs...", flush=True)
@@ -169,14 +193,9 @@ print(f"  SD pairs: {done} processed, {len(results)} results", flush=True)
 
 # Background 1:1 orthologs: use all qualifying pairs (no sampling cap)
 print(f"\nEnumerating background 1:1 pairs...", flush=True)
-sd_genes = set()
-for _, g1, g2, _ in sd_pairs:
-    sd_genes.add(g1)
-    sd_genes.add(g2)
-
+# every strict 1:1 pair (SD membership is irrelevant to 1:1 status); CDS must be present
 bg_candidates = [(sg, pg, og) for sg, pg, og in one_to_one_pairs
-                 if sg not in sd_genes
-                 and sg in spruce_cds and pg in pine_cds]
+                 if sg in spruce_cds and pg in pine_cds]
 
 print(f"  {len(bg_candidates):,} qualifying background pairs", flush=True)
 

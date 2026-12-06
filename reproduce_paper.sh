@@ -73,6 +73,7 @@ for f in SpruceColdNeedle SpruceColdRoot SpruceDroughtNeedle SpruceDroughtRoot \
   stage "DE_$f"                        rmd "src/BioQA_DE/DE_$f.Rmd"
 done
 stage "build_deg_overlap_counts"       "$R"      src/BioQA_DE/build_deg_overlap_counts.R
+stage "libraries_per_condition"        "$R"      src/BioQA_DE/libraries_per_condition.R      # libraries per condition (Supplementary Methods)
 stage "ComPlExDataPrep"                "$R"      src/ComPlEx/ComPlExDataPrep.R   # per-condition VST (Fig 1 PCA + ComPlEx inputs)
 
 # ── CO-EXPRESSION NETWORKS — rebuilt from the VST matrices every run (NOT a deposited input). ─
@@ -107,6 +108,10 @@ stage "chs3_promoter_motifs"           "$PY_SCI" src/ComPlEx/chs3_promoter_motif
 
 
 # ── INTEGRATION HUB — backbone_1to1 + category gene lists + TE covariate ───────
+stage "build_testable_universe"        "$R"      src/ComPlEx/build_testable_universe.R   # ComPlEx nodes per comparison (testable genes)
+stage "build_gene_coexpression"        "$R"      src/ComPlEx/build_gene_coexpression.R   # per-gene category + breadth from all co-expressologs
+stage "build_sd_gene_classes"          "$R"      src/ComPlEx/build_sd_gene_classes.R     # SD classes: every block gene by N10 HOG
+stage "sd_breadth_by_class"            "$R"      src/ComPlEx/sd_breadth_by_class.R       # breadth x SD-class table
 stage "integration_analysis"           "$R"      src/ComPlEx/integration_analysis.R
 stage "te_promoter_family_analysis"    "$PY_SCI" src/ComPlEx/te_promoter_family_analysis.py  # Fig 7 zte (needs repeat GFFs)
 
@@ -120,6 +125,7 @@ stage "tf_enrichment_by_category"      "$PY_SCI" src/ComPlEx/tf_enrichment_by_ca
 stage "pnps_confound_analysis"         "$PY_SCI" src/ComPlEx/pnps_confound_analysis.py
 stage "single_copy_dnds_breadth"       "$PY_SCI" src/ComPlEx/single_copy_dnds_breadth.py      # Fig 5a
 stage "dnds_robustness_subsample"      "$PY_BIO" src/ComPlEx/dnds_robustness_subsample.py     # dN/dS robustness (PRANK codon + codeml M0 vs yn00); needs prank (PRANK_BIN) + codeml + genome CDS
+stage "dnds_robustness_seeds"          "$PY_BIO" src/ComPlEx/dnds_robustness_seeds.py         # same over seeds 1-10 (~70 min); summary across draws
 stage "degree_dnds_correlation"        "$R"      src/ComPlEx/degree_dnds_correlation.R        # Fig 7: hubness vs purifying selection
 stage "pine_axis_replication"          "$R"      src/ComPlEx/pine_axis_replication.R          # reciprocal Scots pine: degree-dN/dS + Model A/B
 stage "threshold_sensitivity"          "$PY_SCI" src/ComPlEx/threshold_sensitivity.py         # Supp Table S1
@@ -133,6 +139,7 @@ stage "enrichment_tests_extended"      "$R"      src/ComPlEx/enrichment_tests_ex
 stage "pine_sd_classify"               "$PY_BIO" src/ComPlEx/pine_sd_classify.py               # pine SD gene classes (reciprocal axis)
 stage "pine_sd_category_enrichment"    "$R"      src/ComPlEx/pine_sd_category_enrichment.R     # pine SD x category enrichment (Fig 5b pine)
 stage "pav_category_bh"                "$R"      src/ComPlEx/pav_category_bh.R                # PAV BH within the 5-category family [not_coex p_bh]
+PAV_DIR="${PAV_DIR:-data/pav_genome_wide}" stage "pav_genome_wide" "$R" src/ComPlEx/pav_genome_wide.R  # genome-wide PAV calls + category tests (Fig S5b, Model A, Tables S10/S12); inputs: pav_coverage_tables.tar.gz
 stage "gwas_deg_overlap"               "$R"      src/ComPlEx/gwas_deg_overlap.R
 stage "orthogroup_direction_concordance" "$R"    src/ComPlEx/orthogroup_direction_concordance.R  # Fig 2 directional concordance
 stage "single_species_deg_fraction"    "$R"      src/ComPlEx/single_species_deg_fraction.R       # single-species DEG fraction 8.5/10.9
@@ -145,8 +152,35 @@ stage "subset_go"                      "$R"      src/ComPlEx/subset_go.R        
 stage "deg_directional_go"             "$R"      src/ComPlEx/deg_directional_go.R             # Supp Table S2
 stage "table1_2_conserved_dynamics_go" "$R"      src/tables/table1_2_conserved_dynamics_go.R # Table 1 (drought) + Table 2 (cold)
 
-# ── INTEGRATIVE MODEL (feeds Supp Fig S5 regression) ──────────────────────────────────────────────────────────────────────────
+# ── INTEGRATIVE MODEL (feeds Supp Fig S6 regression) ──────────────────────────────────────────────────────────────────────────
 stage "integrative_conservation_model" "$R"      src/ComPlEx/integrative_conservation_model.R
+stage "integrative_models_summary"    "$R"      src/ComPlEx/integrative_models_summary.R   # ordinal + linear + Brant per term, both species
+
+# ── JOINT DE MODEL, OVERLAP NULLS, ORTHOLOGUE RESPONSE, SD DATING (supplementary analyses) ─
+stage "per_point_de_calls"             "$R"      src/BioQA_DE/per_point_de_calls.R           # per-gene per-point DE (Fig S2 / Table S3 logic)
+stage "joint_de_1to1"                  "$R"      src/BioQA_DE/joint_de_1to1.R                # ~ species + condition + species:condition on 1:1 pairs
+stage "joint_de_coverage"              "$R"      src/BioQA_DE/joint_de_coverage.R            # share of DE genes / categories in the 1:1 pairs
+stage "joint_de_summed_og"             "$R"      src/BioQA_DE/joint_de_summed_og.R           # summed-orthogroup joint model
+stage "coexpressolog_best_hit"         "$PY_BIO" src/ComPlEx/coexpressolog_best_hit.py       # co-expressologs vs best hit in non-1:1 orthogroups
+stage "deg_pairwise_overlap"           "$R"      src/BioQA_DE/deg_pairwise_overlap.R         # within-species cross-tissue DEG overlap
+stage "deg_overlap_vs_chance"          "$R"      src/BioQA_DE/deg_overlap_vs_chance.R        # same overlaps vs chance (hypergeometric)
+stage "not_coex_orthologue_response"   "$R"      src/ComPlEx/not_coex_orthologue_response.R  # other-species response of not_coex DE genes
+stage "deg_overlap_size_null"          "$R"      src/ComPlEx/deg_overlap_size_null.R         # orthogroup-size-aware null for Fig 2c / Table S3
+stage "sd_ks_dating"                   "$PY_BIO" src/ComPlEx/sd_ks_dating.py                 # within- vs cross-species Ks of shared SDs
+
+# ── REVISION ANALYSES: response trajectories (R2.3) and duplicate divergence by age (R1.1) ──
+stage "ap109_response_trajectories"    "$R"      src/ComPlEx/ap109_response_trajectories.R   # Table S4 / Fig S3
+stage "ap110_duplicate_divergence"     "$R"      src/ComPlEx/ap110_duplicate_divergence.R    # Table S9 / Fig S4 (needs build_sd_gene_classes)
+# src/ComPlEx/ap110_shared_reads.py runs on the Salmon equivalence classes (micro) -> results/integration/ap110/shared_reads/
+stage "ap110_shared_reads_summary"     "$R"      src/ComPlEx/ap110_shared_reads_summary.R    # read-mapping check by Ks
+stage "revision_headline_values"       "$R"      src/ComPlEx/revision_headline_values.R      # response-trajectory and duplicate-divergence ranges quoted in the text
+stage "selection_gene_relatives"       "$R"      src/ComPlEx/selection_gene_relatives.R      # testable Scots pine relatives of selection genes
+stage "core_detection_matched_de"      "$R"      src/ComPlEx/core_detection_matched_de.R     # conserved core detected by matched-point DE
+# Chance level of a co-expressolog call (family-preserving null): ap108_partner_chance.py --null family runs on HPC2N (4 comparisons x
+# 100 draws; chunks joined by ap108_merge_parts.py) -> results/integration/ap108/family/ap108famsize_<comparison>.npz
+stage "ap108_gene_chance"              "$PY_SCI" src/ComPlEx/ap108_gene_chance.py          # per-gene observed category + chance
+stage "ap108_between_class_test"       "$R"      src/ComPlEx/ap108_between_class_test.R    # duplicate classes beyond chance, 3 scales
+stage "sd_class_observed_expected"     "$R"      src/ComPlEx/sd_class_observed_expected.R  # observed / expected by class (Table S8)
 
 # ── FIGURES — component producers + final assembly ────────────────────────────
 stage "figure1ab_pca"                  "$R"      src/figures/figure1ab_pca.R                 # Fig 1a/b
@@ -157,22 +191,29 @@ stage "figure3_coexpressolog_tf"       "$R"      src/figures/figure3_coexpressol
 stage "figure4_conserved_dynamics"     "$R"      src/figures/figure4_conserved_dynamics.R    # Fig 4
 stage "figure5_dnds_evolution"         "$R"      src/figures/figure5_dnds_evolution.R        # Fig 5 (dN/dS vs conservation)
 stage "figure6_chs3_case_study"        "$R"      src/figures/figure6_chs3_case_study.R       # Fig 6 (a/b/c)
-stage "figureS5_integrative_model"      "$R"      src/figures/figureS5_integrative_model.R     # Supp Fig S5 (regression, demoted from main Fig 7)
+stage "figureS6_integrative_model"      "$R"      src/figures/figureS6_integrative_model.R     # Supp Fig S6 (regression, demoted from main Fig 7)
 stage "figureS1_physiology"            "$R"      src/figures/figureS1_physiology.R           # Supp Fig S1
 stage "figureS2_timing"                "$R"      src/figures/figureS2_timing_deg_fraction.R  # Supp Fig S2 + Supp Table S3 (timing)
-stage "figureS3a_notcoex_mechanism"    "$R"      src/figures/figureS3a_notcoex_mechanism.R   # Supp Fig S3a
-stage "figureS3b_pav_enrichment"       "$R"      src/figures/figureS3b_pav_enrichment.R      # Supp Fig S3b
-stage "figureS4_chs_phylogeny"         "$R"      src/figures/figureS4_chs_phylogeny.R        # Supp Fig S4
+stage "figureS3_response_trajectories" "$R"     src/figures/figureS3_response_trajectories.R # Supp Fig S3
+stage "figureS4_duplicate_divergence"  "$R"      src/figures/figureS4_duplicate_divergence.R  # Supp Fig S4
+stage "figureS5a_notcoex_mechanism"    "$R"      src/figures/figureS5a_notcoex_mechanism.R   # Supp Fig S5a
+stage "figureS5b_pav_enrichment"       "$R"      src/figures/figureS5b_pav_enrichment.R      # Supp Fig S5b
+stage "figureS8_chs_phylogeny"         "$R"      src/figures/figureS8_chs_phylogeny.R        # Supp Fig S8
 stage "assemble_figures"               "$R"      src/figures/assemble_figures.R              # composes final Figure*/FigureS* PDFs
+stage "figure7_axis_integration"       "$PY_SCI" src/figures/figure7_axis_integration.py # Fig 7 (conceptual axis; reads Table S7 + selection + Model A)
 
 # ── TABLES — main-text (Table 1/2 built above by table1_2_...) + supplementary ─
 stage "table_s1_go"                    "$R"      src/tables/table_s1_go_enrichment.R                # Supp Table S1 (GO of DEGs)
 stage "table_s2_de"                    "$R"      src/tables/table_s2_de_results.R                   # Supp Table S2 (DE lists; S3 timing = figureS2 stage)
-stage "table_s4_conserved_go"          "$R"      src/tables/table_s4_conserved_coexpressolog_go.R   # Supp Table S4 (conserved co-expressolog GO)
-stage "table_s5_category_go"           "$R"      src/tables/table_s5_coexpression_category_go.R     # Supp Table S5 (co-expression category GO)
-stage "table_s6_dnds"                  "$R"      src/tables/table_s6_dnds_yn00.R                    # Supp Table S6 (dN/dS YN00)
-stage "table_s7_threshold"             "$R"      src/tables/table_s7_threshold_sensitivity.R        # Supp Table S7 (threshold sensitivity)
-stage "table_s8_gene_axis"             "$R"      src/tables/table_s8_gene_axis_classification.R     # Supp Table S8 (per-gene conservation-divergence axis)
+stage "table_s4_trajectories"          "$R"      src/tables/table_s4_response_trajectories.R        # Supp Table S4 (response trajectories)
+stage "table_s5_conserved_go"          "$R"      src/tables/table_s5_conserved_coexpressolog_go.R   # Supp Table S5 (conserved co-expressolog GO)
+stage "table_s6_category_go"           "$R"      src/tables/table_s6_coexpression_category_go.R     # Supp Table S6 (co-expression category GO)
+stage "table_s7_dnds"                  "$R"      src/tables/table_s7_dnds_yn00.R                    # Supp Table S7 (dN/dS YN00)
+stage "table_s8_duplicate_categories"  "$R"      src/tables/table_s8_duplicate_categories.R       # Supp Table S8 (duplicates x categories)
+stage "table_s9_duplicates"            "$R"      src/tables/table_s9_duplicate_divergence.R         # Supp Table S9 (duplicate divergence by age)
+stage "table_s11_threshold"             "$R"      src/tables/table_s11_threshold_sensitivity.R        # Supp Table S11 (threshold sensitivity)
+stage "table_s10_gene_axis"             "$R"      src/tables/table_s10_gene_axis_classification.R     # Supp Table S10 (per-gene conservation-divergence axis)
+stage "table_s12_test_statistics"       "$R"      src/tables/table_s12_test_statistics.R              # Supp Table S12 (test statistics)
 
 echo "=========================================================================="
 echo "reproduce_paper.sh finished: $ok OK, $fail FAILED.${failed_stages:+  failed:$failed_stages}"

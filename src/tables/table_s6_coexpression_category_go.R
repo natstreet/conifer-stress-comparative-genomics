@@ -1,5 +1,5 @@
 infile  <- "results/integration/go/coex_category_go_vs_bg.tsv"
-outfile <- "manuscript/supplementary/Supplementary_Table_S5_coexpression_category_GO.xlsx"
+outfile <- "manuscript/supplementary/Supplementary_Table_S6_coexpression_category_GO.xlsx"
 
 go <- read.delim(infile, sep="\t", header=TRUE, check.names=FALSE, stringsAsFactors=FALSE, quote="", colClasses="character")
 stopifnot(all(c("GO.ID","Term","Annotated","Significant","Expected","p","ont",
@@ -21,9 +21,9 @@ s5 <- data.frame(Category=as.character(go$category), Ontology=go$ont,
   `Plant consistency`=go$plant_consistency, check.names=FALSE)
 
 caption <- paste0(
-"Supplementary Table S5. Gene Ontology enrichment of each co-expression conservation category ",
-"(conserved, cold-specific, drought-specific, multi-tissue, and not_coex) tested against the ComPlEx ",
-"expression universe (the background of all genes entering the co-expression analysis). Enrichment was ",
+"Supplementary Table S6. Gene Ontology enrichment of each co-expression conservation category ",
+"(conserved, cold-specific, drought-specific, multi-tissue, and not co-expressed) tested against the Norway spruce genes ",
+"of the 1:1 orthologue pairs tested for conserved co-expression. Enrichment was ",
 "tested with topGO using the weight01 algorithm and Fisher's exact test; because the weight01 algorithm ",
 "accounts for the dependency structure of the GO directed acyclic graph (Alexa et al., 2006), the ",
 "p-values are reported without further multiple-testing correction and interpreted as enrichment scores ",
@@ -38,16 +38,16 @@ caption <- paste0(
 "discussed in the main text.")
 
 if (requireNamespace("openxlsx", quietly=TRUE)) {
-  library(openxlsx); wb <- createWorkbook(); addWorksheet(wb,"S5")
-  writeData(wb,"S5",caption,startRow=1,startCol=1); mergeCells(wb,"S5",cols=1:9,rows=1)
-  addStyle(wb,"S5",createStyle(wrapText=TRUE,valign="top",textDecoration="italic"),rows=1,cols=1)
-  setRowHeights(wb,"S5",rows=1,heights=110)
-  writeData(wb,"S5",s5,startRow=3,headerStyle=createStyle(textDecoration="bold"))
-  setColWidths(wb,"S5",cols=1:9,widths=c(16,10,14,48,11,12,11,28,20)); freezePane(wb,"S5",firstActiveRow=4)
+  library(openxlsx); wb <- createWorkbook(); addWorksheet(wb,"S6")
+  writeData(wb,"S6",caption,startRow=1,startCol=1); mergeCells(wb,"S6",cols=1:9,rows=1)
+  addStyle(wb,"S6",createStyle(wrapText=TRUE,valign="top",textDecoration="italic"),rows=1,cols=1)
+  setRowHeights(wb,"S6",rows=1,heights=110)
+  writeData(wb,"S6",s5,startRow=3,headerStyle=createStyle(textDecoration="bold"))
+  setColWidths(wb,"S6",cols=1:9,widths=c(16,10,14,48,11,12,11,28,20)); freezePane(wb,"S6",firstActiveRow=4)
   saveWorkbook(wb,outfile,overwrite=TRUE); cat("Wrote:",outfile,"\n")
 } else {
   library(writexl)
-  write_xlsx(list(`Supplementary Table S5`=s5, Caption=data.frame(Caption=caption, check.names=FALSE)), outfile)
+  write_xlsx(list(`Supplementary Table S6`=s5, Caption=data.frame(Caption=caption, check.names=FALSE)), outfile)
   cat("Wrote (writexl):",outfile,"\n")
 }
 invisible(system2("python3", c("manuscript/supplementary/strip_xlsx_drawings.py", outfile)))  # submission-clean xlsx

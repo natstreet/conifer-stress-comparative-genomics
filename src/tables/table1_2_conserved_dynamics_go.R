@@ -22,6 +22,8 @@ univ <- unique(c(fread(file.path(EXPRU, "SC_expression.txt"), select = 1)[[1]],
                  fread(file.path(EXPRU, "SD_expression.txt"), select = 1)[[1]]))
 bg <- intersect(univ, names(gene2go))                             # expressed & annotated spruce genes
 cat(sprintf("Background: %d spruce genes\n", length(bg)))
+fwrite(data.table(universe = "SC+SD expression matrices", n_genes = length(univ), n_with_GO = length(bg)),
+       file.path(F4, "conserved_dynamics_go_background.tsv"), sep = "\t")
 
 sets   <- fread(file.path(F4, "conserved_coexpressolog_sets.tsv"))
 combos <- CJ(stress = c("drought", "cold"), direction = c("up", "down"))

@@ -61,8 +61,8 @@ if (!file.exists(ortholog_group_RData)){
     filter(str_detect(species, species2_name))
   ortho <- inner_join(ortho_A, ortho_B, by = "Ortholog_Group", relationship = "many-to-many") %>% 
     select(-c(species.x, species.y)) %>% 
-    select(Species1 = "gene.x", Species2 = "gene.y", OrthoGroup = "Ortholog_Group")# %>% 
-    #filter(OrthoGroup != "No orthogroup") there are none of these in the parquet file
+    select(Species1 = "gene.x", Species2 = "gene.y", OrthoGroup = "Ortholog_Group") %>%
+    filter(OrthoGroup != "No orthogroup")   # placeholder for genes without an orthogroup (present in genes_ortholog_categories.tsv)
   save(ortho, file = ortholog_group_RData)
 } else {
   load(file = ortholog_group_RData)

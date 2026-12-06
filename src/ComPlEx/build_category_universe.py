@@ -5,16 +5,20 @@ Emits one gene-level table that the downstream category consumers read, so the 5
 scheme is defined in a single place, from the current pipeline inputs.
 
 Universe = spruce genes that (a) are expressed (SC or SD matrix) AND (b) belong to an
-ortholog group containing >= 1 Pinus sylvestris gene (ComPlEx's own ortholog table). This
-is the set that could be scored as a cross-species co-expressolog.
+ortholog group containing >= 1 Pinus sylvestris gene (ComPlEx's own ortholog table).
+Column `testable` marks the subset that ComPlEx actually tested: nodes in >= 1
+comparison, i.e. the pine orthologue is also expressed in that comparison
+(results/integration/universes/testable_genes_spruce.tsv, build_testable_universe.R). A gene with
+testable = 0 is not_coex by construction; category tests must use testable == 1 only.
 
 Per gene:
-  coex_category        best-pval co-expressolog pair in weighted_gene_pairs.tsv, with the
-                       Methods `conserved` threshold NegLog10CliqueSum >= 10 (cliques_step2
-                       C_SUM); not_coex if the gene has no co-expressolog in any tissue.
-  *_present            best pair's per-tissue presence flags (0 for not_coex genes).
+  coex_category        from ALL of the gene's co-expressologs (gene_coexpression_spruce.tsv,
+                       build_gene_coexpression.R): conserved / cold_specific /
+                       drought_specific / multi_tissue / not_coex.
+  *_present            1 if the gene has >= 1 co-expressolog in that comparison (any partner).
   OrthoGroup           from weighted_gene_pairs (co-expressologs) or the ortholog table
-                       (not_coex); same OrthoFinder namespace as Orthogroups_130323 / PREDEF.
+                       (not_coex); orthogroup IDs of the 27-species OrthoFinder run (as in
+                       doc/genes_ortholog_categories.tsv).
 
 Inputs (run from AbioticStressConifers/):
   data/expression/SC_expression.txt, SD_expression.txt
@@ -53,6 +57,8 @@ def ortholog_tables():
     with open(ORTHO) as f:
         for d in csv.DictReader(f, delimiter='\t'):
             og = d["Ortholog_Group"]
+            if og == "No orthogroup":      # placeholder for genes without an orthogroup, not an orthogroup
+                continue
             if d["species"] == "Pinus_sylvestris":
                 og_has_pine.add(og)
             elif d["species"] == "Picea_abies":
@@ -89,21 +95,29 @@ def main():
     ortho, gene_og = ortholog_tables()
     universe = expr & ortho
     best = best_coex()
+    # Category, presence flags and testable flag come from the per-gene table built from ALL of the gene's
+    # co-expressologs (build_gene_coexpression.R). Tested genes only; other universe genes are
+    # not tested (testable = 0) and carry no category flags.
+    gc = {}
+    with open("results/integration/gene_coexpression_spruce.tsv") as f:
+        for d in csv.DictReader(f, delimiter='\t'):
+            gc[base(d["gene"])] = d
 
     rows = []
     for g in sorted(universe):
-        if g in best:
-            _, cat, pres, og = best[g]
-            row = {"pa_gene": g, "OrthoGroup": og or gene_og.get(g, ""),
-                   "coex_category": cat}
-            row.update({f"{t}_present": pres[t] for t in TISSUES})
+        og = best[g][3] if g in best else ""
+        row = {"pa_gene": g, "OrthoGroup": og or gene_og.get(g, "")}
+        if g in gc:
+            row["coex_category"] = gc[g]["category"]
+            row.update({f"{t}_present": gc[g][f"{t}_present"] for t in TISSUES})
+            row["testable"] = 1
         else:
-            row = {"pa_gene": g, "OrthoGroup": gene_og.get(g, ""),
-                   "coex_category": "not_coex"}
+            row["coex_category"] = "not_coex"
             row.update({f"{t}_present": "0" for t in TISSUES})
+            row["testable"] = 0
         rows.append(row)
 
-    fields = ["pa_gene", "OrthoGroup", "coex_category"] + [f"{t}_present" for t in TISSUES]
+    fields = ["pa_gene", "OrthoGroup", "coex_category"] + [f"{t}_present" for t in TISSUES] + ["testable"]
     with open(OUT, "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=fields, delimiter='\t')
         w.writeheader()
@@ -111,7 +125,7 @@ def main():
 
     from collections import Counter
     c = Counter(r["coex_category"] for r in rows)
-    print(f"universe: {len(rows)} spruce genes (expressed & pine-ortholog)")
+    print(f"universe: {len(rows)} spruce genes (expressed & pine-ortholog); testable {sum(r['testable'] for r in rows)}")
     for k in ["conserved", "multi_tissue", "cold_specific", "drought_specific", "not_coex"]:
         print(f"  {k:16} {c[k]}")
     print(f"wrote {OUT}")

@@ -47,7 +47,9 @@ pl_panel <- function(d, ylab, ylim, ybreaks, bar_y) {
     scale_fill_manual(values  = c(Control = "white", Drought = "black")) +
     scale_colour_manual(values = phase_cols) +
     scale_x_continuous("Days of experiment", breaks = seq(0,35,5), limits = c(-1.5,35)) +
-    scale_y_continuous(ylab, limits = ylim, breaks = ybreaks) + base_theme
+    scale_y_continuous(ylab, breaks = ybreaks) +
+    coord_cartesian(ylim = ylim) +   # zoom, do not drop: scale limits removed any mean or error bar outside the range
+    base_theme
 }
 
 fc  <- summ(meta,  "FC_percent")
@@ -56,12 +58,17 @@ rwr <- summ(meta,  "RWC_root")
 pho <- summ(photo, "Photo_percent")
 con <- summ(photo, "cond_percent")
 wp  <- summ(meta,  "mPa") %>% filter(Treatment == "Drought")
+# Legend / Methods values (n per Day x Treatment, mean % FC): one row per Day x Treatment
+dir.create("results/integration/figures", showWarnings = FALSE, recursive = TRUE)
+write.table(full_join(fc %>% transmute(Day, Treatment, n_plants = n, mean_FC_percent = round(m, 1)),
+                      pho %>% transmute(Day, Treatment, n_gas_exchange = n), by = c("Day", "Treatment")) %>% arrange(Day, Treatment),
+            "results/integration/figures/figS1_day_summary.tsv", sep = "\t", quote = FALSE, row.names = FALSE)
 
 pa <- pl_panel(fc,  "Soil water content [% FC]",        c(0,110),   seq(0,100,20),  105) + labs(tag="a")
 pc <- pl_panel(rws, "Shoot RWC [%]",                    c(35,115),  seq(40,100,20), 112) + labs(tag="c")
 pd <- pl_panel(rwr, "Root RWC [%]",                     c(0,90),    seq(0,80,20),    88) + labs(tag="d")
 pe <- pl_panel(pho, expression(italic(A)[net]~"[%]"),  c(-60,240), seq(0,200,100), 232) + labs(tag="e")
-pf <- pl_panel(con, expression(italic(g)[s]~"[%]"),    c(-30,240), seq(0,200,100), 232) + labs(tag="f")
+pf <- pl_panel(con, expression(italic(g)[s]~"[%]"),    c(-60,240), seq(0,200,100), 232) + labs(tag="f")
 
 pb <- ggplot(wp, aes(Day, m, ymin = lo, ymax = hi)) +
   phase_bar(0) +
@@ -69,7 +76,7 @@ pb <- ggplot(wp, aes(Day, m, ymin = lo, ymax = hi)) +
   geom_errorbar(width = 0.7, linewidth = 0.35, colour = "black") +
   scale_colour_manual(values = phase_cols) +
   scale_x_continuous("Days of experiment", breaks = seq(0,35,5), limits = c(-1.5,35)) +
-  scale_y_continuous(expression(Psi[shoot]~"[MPa]"), limits = c(-1.7, 0.05)) +
+  scale_y_continuous(expression(Psi[shoot]~"[MPa]")) + coord_cartesian(ylim = c(-1.7, 0.05)) +   # zoom, do not drop
   base_theme + labs(tag = "b")
 
 # legend strip: stress-phase colour key + Control/Drought symbols

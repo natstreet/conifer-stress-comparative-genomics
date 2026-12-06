@@ -109,12 +109,12 @@ pdr_mat <- read_expr(file.path(DDIR, "PDR_expression.txt"))
 pcr_mat  <- pcr_mat[, colnames(pcr_mat) != "PCR115"]
 pcr_meta <- pcr_meta %>% filter(sample_id != "PCR115")
 
-# T0N3_1 and T0N3_2 are technical replicates of the same biological sample - merge by averaging
-pdn_mat  <- cbind(pdn_mat[, !colnames(pdn_mat) %in% c("T0N3_1","T0N3_2")],
-                  T0N3 = rowMeans(pdn_mat[, c("T0N3_1","T0N3_2")]))
-pdn_meta <- pdn_meta %>%
-  filter(!sample_id %in% c("T0N3_1","T0N3_2")) %>%
-  bind_rows(tibble(SampleID="T0N3", Tissue="Needle", Condition="FC80", tissue="needle", sample_id="T0N3"))
+# T0N3_1 and T0N3_2 are two different plants (genotype check 2026-10-20, ~/spruce_pine_sd/genotype_check_T0N3/):
+# T0N3_2 is plant 2, whose library carries the plant-3 name. Both stay as separate FC80 samples, as in the DE
+# objects; T0N3_2 is labelled T0N2 in this figure only.
+colnames(pdn_mat)[colnames(pdn_mat) == "T0N3_2"] <- "T0N2"
+pdn_meta <- pdn_meta %>% mutate(sample_id = if_else(sample_id == "T0N3_2", "T0N2", sample_id))
+stopifnot(setequal(colnames(pdn_mat), pdn_meta$sample_id))
 
 # ── One panel = combined needle+root PCA, colour = condition, shape = tissue ───
 panel_pca <- function(mat_n, mat_r, meta_n, meta_r, pal, species, stress, flip_pc2 = FALSE) {
@@ -132,8 +132,9 @@ panel_pca <- function(mat_n, mat_r, meta_n, meta_r, pal, species, stress, flip_p
   df$tissue    <- factor(df$tissue, levels = c("needle", "root"))
   ggplot(df, aes(PC1, PC2, colour = Condition, shape = tissue)) +
     geom_point(size = 2.2, alpha = 0.9) +
-    scale_colour_manual(values = pal, drop = TRUE) +
-    scale_shape_manual(values = c(needle = 16, root = 17), name = "Tissue") +
+    scale_colour_manual(values = pal, drop = TRUE,
+                        labels = function(x) ifelse(x == "20C_0h", "Control (0 h)", x)) +   # key: control named as in the text
+    scale_shape_manual(values = c(needle = 16, root = 17), name = "Organ") +
     labs(x = sprintf("PC1 (%.1f%%)", res$pct[1]),
          y = sprintf("PC2 (%.1f%%)", res$pct[2]),
          colour = "Condition") +

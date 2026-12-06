@@ -37,7 +37,7 @@ for (f in names(conds)) {
     short <- sub("^Condition_", "", sub("_vs_.*$", "", cn))
     col <- data.frame(gene = rownames(r),
                       a = round(r$log2FoldChange, 3),
-                      b = signif(r$padj, 3))
+                      b = signif(r$padj, 6))   # 6 digits: 3 printed values just below 0.01 as 0.01
     names(col) <- c("gene", paste0("log2FC_", short), paste0("padj_", short))
     tab <- if (is.null(tab)) col else merge(tab, col, by = "gene", all = TRUE)
     sig <- union(sig, rownames(r)[which(r$padj < 0.01 & abs(r$log2FoldChange) >= 2)])

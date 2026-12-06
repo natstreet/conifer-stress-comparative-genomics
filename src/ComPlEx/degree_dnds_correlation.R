@@ -13,11 +13,16 @@ INT <- normalizePath(file.path(SCRIPT_DIR, "../../results/integration"))
 
 degree <- fread(file.path(INT, "network_degree.tsv"))               # Genes, mean_degree
 setnames(degree, "Genes", "pa_gene")
-yn00   <- fread(file.path(INT, "cross_species_dnds_yn00.tsv"))[, .(pa_gene, dNdS)]
+yn00   <- fread(file.path(INT, "cross_species_dnds_yn00.tsv"))[, .(pa_gene, dS, dNdS)]
 
 m <- merge(degree, yn00, by = "pa_gene")
-# Require finite, non-zero dN/dS (drop pairs with no measurable non-synonymous divergence, dNdS == 0).
-m <- m[is.finite(mean_degree) & is.finite(dNdS) & dNdS > 0]
+# The paper's usable dN/dS filter (Methods; as Figure 5 and Table S7): 0 < dS < 5 and dN/dS < 10.
+m <- m[is.finite(mean_degree) & is.finite(dNdS) & dS > 0 & dS < 5 & dNdS < 10]
+# TESTED 1:1 pairs only (universes/testable_pairs_1to1.tsv), as Model B and Figure 5a:
+# the text describes this correlation "among the tested 1:1 orthologue pairs".
+tp <- fread(file.path(INT, "universes/testable_pairs_1to1.tsv"))[, .(pa_gene, ps_gene)]
+yn_t <- merge(fread(file.path(INT, "cross_species_dnds_yn00.tsv"))[, .(pa_gene, ps_gene)], tp, by = c("pa_gene", "ps_gene"))
+m <- m[pa_gene %in% yn_t$pa_gene]
 cat(sprintf("Usable genes (mean_degree + finite dN/dS): %d\n", nrow(m)))
 
 sp  <- suppressWarnings(cor.test(m$mean_degree, m$dNdS, method = "spearman"))

@@ -17,6 +17,7 @@ DEGD <- "data/DEG_lists"
 INTEG <- "results/integration"; dir.create(INTEG, showWarnings = FALSE, recursive = TRUE)
 
 x <- read.table(OGX, sep = "\t", header = TRUE, stringsAsFactors = FALSE, quote = "")
+x <- x[x$Ortholog_Group != "No orthogroup", ]   # placeholder for genes without an orthogroup, not an orthogroup
 sp_og  <- unique(x$Ortholog_Group[x$species == "Picea_abies"])
 pi_og  <- unique(x$Ortholog_Group[x$species == "Pinus_sylvestris"])
 shared <- intersect(sp_og, pi_og)                       # orthogroups present in BOTH species
@@ -31,7 +32,7 @@ sp_deg <- unique(c(deg("SCN"), deg("SCR"), deg("SDN"), deg("SDR")))
 pi_deg <- unique(c(deg("PCN"), deg("PCR"), deg("PDN"), deg("PDR")))
 
 single_species <- function(genes, g2og) sum(vapply(genes, function(g) {
-  og <- g2og[[g]]; is.null(og) || !(og %in% shared)      # no orthogroup, or a species-exclusive one
+  og <- unname(g2og[g]); is.na(og) || !(og %in% shared)  # no orthogroup, or a species-exclusive one
 }, logical(1)))
 
 out <- data.frame(

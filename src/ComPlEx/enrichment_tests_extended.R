@@ -23,11 +23,13 @@ CATEGORIES <- c("conserved", "cold_specific", "drought_specific", "multi_tissue"
 # ── A. SD class × co-expressolog category Fisher tests ─────────────────────────
 cat("=== A. SD gene class × co-expressolog category ===\n")
 
-sd_cat  <- fread(file.path(OUTDIR, "sd_category_counts.tsv"))
-# Expression-universe totals per category (sum over all SD classes)
+# Tests A and B use only TESTABLE genes: ComPlEx nodes in >= 1 comparison (integration_analysis.R,
+# results/integration/universes/testable_genes_spruce.tsv). Other genes are not_coex by construction.
+sd_cat  <- fread(file.path(OUTDIR, "sd_category_counts_testable.tsv"))
+# Testable-universe totals per category (sum over all SD classes) - background of test B
 cat_totals <- sd_cat[, .(n_cat = sum(N)), by = coex_category]
 n_universe <- sum(cat_totals$n_cat)
-cat(sprintf("  Expression universe: %d genes\n", n_universe))
+cat(sprintf("  Testable universe: %d genes\n", n_universe))
 
 sd_classes <- c("shared_SD", "spruce_only_SD")
 sd_totals  <- sd_cat[, .(n_sd = sum(N)), by = sd_class]
@@ -54,12 +56,12 @@ results_A <- rbindlist(lapply(sd_classes, function(sdc) {
       n_nonsd       = n_bg,
       n_nonsd_cat   = n_bg_cat,
       rate_nonsd    = round(n_bg_cat / n_bg, 4),
-      OR            = round(ft$estimate, 3),
+      OR            = signif(ft$estimate, 6),
       pvalue        = ft$p.value
     )
   }))
 }))
-results_A[, padj := p.adjust(pvalue, method = "BH")]
+results_A[, padj := p.adjust(pvalue, method = "BH"), by = sd_class]   # BH within each SD class over the 5 categories
 setorder(results_A, sd_class, pvalue)
 
 cat("\nSD class vs non_SD baseline — Fisher OR by co-expressolog category:\n")
@@ -105,7 +107,7 @@ results_B <- rbindlist(lapply(c("pav", "selection", "gwas"), function(sig) {
       n_sig_in_cat  = n_sig_cat,
       rate_sig      = round(n_sig_cat / n_sig, 4),
       rate_bg       = round(n_cat_all / n_universe, 4),
-      OR            = round(ft$estimate, 3),
+      OR            = signif(ft$estimate, 6),
       pvalue        = ft$p.value
     )
   }))

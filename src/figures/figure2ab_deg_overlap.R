@@ -21,6 +21,7 @@ make_binary_matrix <- function(gene_lists) {
 make_upset <- function(mat, title, barfill) {
   set_names <- names(mat)
   upset(mat, set_names,
+    name = NULL,                                      # no x title (the ComplexUpset default is "group")
     base_annotations=list(
       "Intersection size"=intersection_size(text=list(size=2.8), fill=barfill) +
         scale_y_continuous(expand=expansion(mult=c(0,0.22)),
@@ -47,6 +48,22 @@ pi_mat <- make_binary_matrix(list(
   "Cold\nneedle"=load_deg("PCN"), "Cold\nroot"=load_deg("PCR"),
   "Drought\nneedle"=load_deg("PDN"), "Drought\nroot"=load_deg("PDR")
 ))
+
+# Bar heights of the UpSet plots as a table: ComplexUpset's default ("distinct") intersections, i.e.
+# genes DE in exactly that combination of stress-tissue sets, from the same matrices as the figure.
+upset_table <- function(mat, species) {
+  key <- gsub("\n", "_", tolower(names(mat)))
+  combo <- apply(as.matrix(mat), 1, function(r) paste(key[r], collapse = "+"))
+  tab <- as.data.frame(table(intersection = combo), stringsAsFactors = FALSE)
+  names(tab)[2] <- "exclusive_count"
+  sizes <- setNames(colSums(mat), paste0("set_size_", key))
+  cbind(species = species, n_sets = lengths(strsplit(tab$intersection, "+", fixed = TRUE)),
+        tab, as.data.frame(as.list(sizes)))
+}
+ut <- rbind(upset_table(sp_mat, "Picea_abies"), upset_table(pi_mat, "Pinus_sylvestris"))
+ut <- ut[order(ut$species, ut$n_sets, -ut$exclusive_count), ]
+stopifnot(all(tapply(ut$exclusive_count, ut$species, sum) == c(nrow(sp_mat), nrow(pi_mat))))
+write.table(ut, file.path(FIGS, "deg_upset_intersections.tsv"), sep = "\t", quote = FALSE, row.names = FALSE)
 
 p_sp <- make_upset(sp_mat, "Spruce (P. abies)", PAL$spruce)
 p_pi <- make_upset(pi_mat, "Pine (P. sylvestris)", PAL$pine)

@@ -40,7 +40,7 @@ def nor(sheet):
 
 cons = nor("Conserved genes unique")
 gym  = nor("Conifer-specific genes unique")   # gymnosperm-specific cliques (sheet name in published S4A)
-diff = nor("Differentiated genes")
+diff = nor("Differentiated genes unique")   # unique sheet, as for the other two classes
 diff -= cons; gym -= (cons | diff)
 wclass = {**{g:"wood_conserved" for g in cons},
           **{g:"wood_differentiated" for g in diff},
@@ -77,19 +77,21 @@ wpair.to_csv(f"{INTEG}/wood_clique_dnds_pairwise.tsv", sep="\t", index=False)
 print("#11b wood clique pairwise dN/dS:"); print(wpair.to_string(index=False))
 
 # ---------------- #10 conditioned PAV/SD test ----------------
-wp = (pd.read_csv("results/ComPlEx/RData/weighted_gene_pairs.tsv", sep="\t",
-                  usecols=["Species1","Species2","best_pval","conserved","cold_specific","drought_specific"])
-        .rename(columns={"Species1":"pa_gene","Species2":"ps_gene"}).sort_values("best_pval"))
-best = wp.drop_duplicates("pa_gene")
-catf = lambda r: "conserved" if r.conserved else "cold_specific" if r.cold_specific else "drought_specific" if r.drought_specific else "multi_tissue"
-gene_cat = dict(zip(best.pa_gene, best.apply(catf, axis=1)))
+# gene category from ALL of the gene's co-expressologs (gene_coexpression_spruce.tsv); not_coex is the same
+# under any rule (no co-expressolog at all)
+gc = pd.read_csv("results/integration/gene_coexpression_spruce.tsv", sep="\t")
+gene_cat = dict(zip(gc.gene, gc.category))
 u=set()
 for f in ["data/expression/SC_expression.txt","data/expression/SD_expression.txt"]:
     u |= set(x for x in pd.read_csv(f, sep="\t", usecols=[0]).iloc[:,0].astype(str) if x.startswith("PA_"))
-pav = set(pd.read_csv("sd_popgen_signals.tsv", sep="\t").query("signal.str.contains('pav')", engine="python")["gene"])
-k = pd.read_csv("kaks_results.tsv", sep="\t")
-so = set(k[k.category=='spruce_only_SD'].gene1)|set(k[k.category=='spruce_only_SD'].gene2)
-sh = set(k[k.category=='shared_SD'].gene1)|set(k[k.category=='shared_SD'].gene2)
+# TESTABLE genes only: ComPlEx nodes in >= 1 comparison (results/integration/universes/
+# testable_genes_spruce.tsv, build_testable_universe.R); other genes are not_coex by construction.
+u &= set(pd.read_csv("results/integration/universes/testable_genes_spruce.tsv", sep="\t").gene)
+# PAV = all 198 top PLS-DA-loading PAV genes (data/popgen/pav_top_loadings_198.tsv); SD classes = every
+# duplicated-block gene by its N10 HOG (sd_gene_classes.tsv)
+pav = set(pd.read_csv("data/popgen/pav_top_loadings_198.tsv", sep="\t").gene)
+sdc = pd.read_csv("results/integration/sd_gene_classes.tsv", sep="\t").query("species == 'spruce'")
+so = set(sdc[sdc.sd_class == "lineage_SD"].gene); sh = set(sdc[sdc.sd_class == "shared_SD"].gene); blk = set(sdc.gene)
 df = pd.DataFrame({"g":sorted(u)})
 df["not_coex"]=(df.g.map(gene_cat).fillna("not_coex")=="not_coex").astype(int)
 df["pav"]=df.g.isin(pav).astype(int); df["spruce_only_SD"]=df.g.isin(so).astype(int); df["shared_SD"]=df.g.isin(sh).astype(int)
@@ -97,11 +99,12 @@ def ft(sub):
     a=((sub.pav==1)&(sub.not_coex==1)).sum();b=((sub.pav==1)&(sub.not_coex==0)).sum()
     c=((sub.pav==0)&(sub.not_coex==1)).sum();d=((sub.pav==0)&(sub.not_coex==0)).sum()
     OR,p=fisher_exact([[a,b],[c,d]]); return round(OR,2),p,int(a+b)
-res=[["unconditioned (all genes)",*ft(df)],
+res=[["unconditioned (all genes)",*ft(df)],   # "all genes" = all TESTABLE genes (universe restricted above)
      ["non-spruce_only_SD only",*ft(df[df.spruce_only_SD==0])],
-     ["non-SD only",*ft(df[(df.spruce_only_SD==0)&(df.shared_SD==0)])]]
+     ["non-SD only",*ft(df[~df.g.isin(blk)])]]   # genes in no duplicated block
 X=sm.add_constant(df[["pav","spruce_only_SD","shared_SD"]].astype(float))
-m=sm.Logit(df.not_coex.astype(float),X).fit(disp=0,method="bfgs")
+m=sm.Logit(df.not_coex.astype(float),X).fit(disp=0,method="newton")   # BFGS did not converge (2026-10-22)
+assert m.mle_retvals["converged"], "logistic regression did not converge"
 res.append(["logistic not_coex~pav+SD (pav term)", round(np.exp(m.params['pav']),2), m.pvalues['pav'], int(df.pav.sum())])
 ct=pd.DataFrame(res, columns=["test","OR","pvalue","n_pav"])
 ct.to_csv(f"{INTEG}/pav_conditioned_enrichment.tsv", sep="\t", index=False)

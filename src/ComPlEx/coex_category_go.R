@@ -6,8 +6,8 @@
 # comparisons: each category vs the full background; conserved vs not_coex; and
 # cold_specific vs drought_specific. Uses the single shared GO method
 # (src/lib/go_enrichment.R): topGO weight01/Fisher, nodeSize 5, no BH, BP/MF/CC,
-# all terms with a plant_consistent flag. Background = ComPlEx expression universe
-# (SC+SD) intersected with the eggNOG+InterPro annotation (data/annotation/gene_annotation.tsv.gz).
+# all terms with a plant_consistent flag. Background = spruce genes of the 1:1 orthologue pairs tested for
+# conserved co-expression, intersected with the eggNOG+InterPro annotation (data/annotation/gene_annotation.tsv.gz).
 #
 # Run from AbioticStressConifers/.  Outputs in results/integration/go/.
 suppressPackageStartupMessages({ library(data.table); library(here) })
@@ -18,11 +18,15 @@ EXPR_DIR  <- "data/expression"
 OUTDIR    <- file.path(INTEG_DIR, "go"); dir.create(OUTDIR, showWarnings = FALSE, recursive = TRUE)
 
 gene2go <- build_gene2go(here("data/annotation/gene_annotation.tsv.gz"))
-expr_universe <- unique(c(fread(file.path(EXPR_DIR, "SC_expression.txt"), select = 1)[[1]],
-                          fread(file.path(EXPR_DIR, "SD_expression.txt"), select = 1)[[1]]))
-bg_genes <- intersect(expr_universe, names(gene2go))
-cat(sprintf("Background (expression universe ∩ annotated): %d genes\n", length(bg_genes)))
+# Background: spruce genes of the 1:1 orthologue pairs tested for conserved co-expression (both genes
+# ComPlEx nodes in >= 1 comparison; universes/testable_pairs_1to1.tsv from integration_analysis.R) with GO annotation -
+# the genes that can be in a category set.
+tested_1to1 <- unique(fread(file.path(INTEG_DIR, "universes", "testable_pairs_1to1.tsv"))$pa_gene)
+bg_genes <- intersect(tested_1to1, names(gene2go))
+cat(sprintf("Background (spruce genes of tested 1:1 pairs, annotated): %d genes\n", length(bg_genes)))
 
+# spruce genes of the TESTABLE strict 1:1 pairs (both genes ComPlEx nodes in >= 1 comparison), by the
+# category of the pair (category_genes_*.tsv, written by integration_analysis.R)
 cat_files <- list(
   conserved        = "category_genes_conserved.tsv",
   cold_specific    = "category_genes_cold_specific.tsv",

@@ -33,14 +33,14 @@ read_med <- function(f) { m <- read.table(f, header = TRUE, row.names = NULL, se
   rownames(m) <- m[["Genes"]]; m[, -1] }
 
 # ── (a) overlap bar ──────────────────────────────────────────────────────────
-ov_df <- data.frame(part = factor(c("Drought-specific","Shared (both stresses)","Cold-specific"),
-                                  levels = c("Drought-specific","Shared (both stresses)","Cold-specific")),
+ov_df <- data.frame(part = factor(c("Drought only","Shared (both stresses)","Cold only"),
+                                  levels = c("Drought only","Shared (both stresses)","Cold only")),
                     n = c(ov$drought_only, ov$shared_both, ov$cold_only))
 p_ov <- ggplot(ov_df, aes(x = "", y = n, fill = part)) +
   geom_col(width = 0.5, position = position_stack(reverse = TRUE)) +
   geom_text(aes(label = n), position = position_stack(vjust = 0.5, reverse = TRUE), size = 3.2) +
-  scale_fill_manual(values = c("Drought-specific" = PAL$drought, "Shared (both stresses)" = PAL$stress_shared,
-                               "Cold-specific" = PAL$cold), name = NULL,
+  scale_fill_manual(values = c("Drought only" = PAL$drought, "Shared (both stresses)" = PAL$stress_shared,
+                               "Cold only" = PAL$cold), name = NULL,
                     guide = guide_legend(reverse = FALSE)) +
   coord_flip() +
   scale_y_continuous(expand = expansion(mult = c(0, 0.02))) +

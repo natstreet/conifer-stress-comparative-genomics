@@ -13,8 +13,13 @@ THEME  <- theme_bw(base_size=10) +
 cat("=== Stress co-expression x Population selection signal ===\n")
 
 # ── Per-gene co-expression category (5-category backbone) ────────────────────
+# spruce genes of the strict 1:1 pairs, by the category of the pair
 backbone <- fread(file.path(INTEG, "integration_backbone_1to1.tsv"),
-                  select=c("pa_gene","coex_category"))
+                  select=c("pa_gene","ps_gene","coex_category"))
+# TESTABLE pairs only: both genes ComPlEx nodes in >= 1 comparison (universes/testable_pairs_1to1.tsv,
+# integration_analysis.R); untested pairs are not_coex by construction.
+backbone <- merge(backbone, fread(file.path(INTEG, "universes", "testable_pairs_1to1.tsv"))[, .(pa_gene, ps_gene)],
+                  by = c("pa_gene", "ps_gene"))[, .(pa_gene, coex_category)]
 backbone <- backbone[!is.na(coex_category)]
 # Best category per gene
 CAT_ORD <- c("conserved","cold_specific","drought_specific","multi_tissue","not_coex")
@@ -79,6 +84,24 @@ all_res[, sig  := ifelse(padj<0.001,"***",ifelse(padj<0.01,"**",
 cat("\n\nSignificant enrichments (padj<0.05):\n")
 print(all_res[padj<0.05, .(signal, category, n_sig, n_cat, pct, OR, pvalue, padj, sig)])
 fwrite(all_res, file.path(INTEG,"selection_category_enrichment.tsv"), sep="\t")
+
+# ── Same test over ALL tested genes: universe = tested spruce genes (ComPlEx nodes in >= 1
+# comparison), each gene's category from all of its co-expressologs (gene_coexpression_spruce.tsv). The 1:1-pair test
+# above keeps each pair's own category. BH within signal over the 5 categories, as above.
+gene_cat_pairs <- gene_cat; UNIV_pairs <- UNIV
+gene_cat <- fread(file.path(INTEG, "gene_coexpression_spruce.tsv"))[, .(pa_gene = gene, coex_category = category)]
+UNIV <- nrow(gene_cat)
+cat(sprintf("\nGene-level universe: %d tested genes\n", UNIV))
+gene_res <- rbindlist(list(
+  fisher_enrich(xpehh_only,    "XP-EHH\n(contrasting N/S)"),
+  fisher_enrich(ihs_only,      "iHS\n(shared sweep)"),
+  fisher_enrich(both_xpehh_ihs,"XP-EHH+iHS\n(both signals)")
+))
+gene_res[, padj := p.adjust(pvalue, "BH"), by=signal]
+gene_res[, sig  := ifelse(padj<0.001,"***",ifelse(padj<0.01,"**", ifelse(padj<0.05,"*","ns")))]
+fwrite(gene_res, file.path(INTEG,"selection_category_enrichment_tested_genes.tsv"), sep="\t")
+print(gene_res[, .(signal, category, n_sig, n_cat, OR, pvalue, padj)])
+gene_cat <- gene_cat_pairs; UNIV <- UNIV_pairs      # restore the 1:1-pair universe for the GWAS tests below
 
 # ── envGWAS by variable ───────────────────────────────────────────────────────
 cat("\n\nenvGWAS enrichment by climate variable:\n")
@@ -196,9 +219,20 @@ print(bm_tab)
 # Wilcoxon rank-sum, both-signals vs no-selection background
 wd <- suppressWarnings(wilcox.test(deg_u[sel_class=="XP-EHH+iHS",deg], deg_u[sel_class=="background",deg]))
 wb <- suppressWarnings(wilcox.test(bm_u[sel_class=="XP-EHH+iHS",bm],   bm_u[sel_class=="background",bm]))
+# Normal approximation with tie and continuity correction, as wilcox.test, but P from the upper tail so very small P values
+# are not returned as 0 (wilcox.test gave P = 0 for expression). Checked against wilcox.test where it is > 0.
+wz <- function(x, y) {
+  nx <- length(x); ny <- length(y); r <- rank(c(x, y)); W <- sum(r[seq_len(nx)]) - nx * (nx + 1) / 2
+  nt <- table(r); sig <- sqrt(nx * ny / 12 * ((nx + ny + 1) - sum(nt^3 - nt) / ((nx + ny) * (nx + ny - 1))))
+  z <- (W - nx * ny / 2 - sign(W - nx * ny / 2) * 0.5) / sig
+  c(W = W, z = z, p = 2 * pnorm(abs(z), lower.tail = FALSE))
+}
+zd <- wz(deg_u[sel_class=="XP-EHH+iHS",deg], deg_u[sel_class=="background",deg])
+zb <- wz(bm_u[sel_class=="XP-EHH+iHS",bm],   bm_u[sel_class=="background",bm])
+stopifnot(zd["W"] == wd$statistic, zb["W"] == wb$statistic, abs(zd["p"] / wd$p.value - 1) < 1e-6)
 wilcox_tab <- data.table(metric=c("coexpressolog_degree","baseMean_expression"),
   comparison="XP-EHH+iHS vs no-selection background",
-  W=c(wd$statistic, wb$statistic), p_value=c(wd$p.value, wb$p.value))
+  W=c(wd$statistic, wb$statistic), z=signif(c(zd["z"], zb["z"]), 6), p_value=c(zd["p"], zb["p"]))
 fwrite(wilcox_tab, file.path(INTEG,"selection_periphery_wilcox.tsv"), sep="\t")
 cat("\n=== Selection periphery: Wilcoxon (both vs background) ===\n"); print(wilcox_tab)
 

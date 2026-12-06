@@ -489,6 +489,7 @@ def main():
     print("\nSteps 3-5: Computing Ka/Ks and AA identity...", flush=True)
 
     results = []  # (hog_id, gene1, gene2, category, Ka, Ks, KaKs)
+    no_sd_pair = {}  # category -> HOGs with < 2 spruce SD-list genes (not dated)
 
     def process_kaks_hogs(hog_list, category):
         done = 0
@@ -498,14 +499,12 @@ def main():
             sg = data['spruce']
             sg_in_sd = [g for g in sg if g in spruce_sd]
 
+            # The dated pair must be two genes on the spruce segmental-duplication list; an HOG with
+            # fewer than two such genes has no within-spruce SD pair and is not dated.
             if len(sg_in_sd) < 2:
-                # Fall back: use any two spruce genes from the HOG
-                if len(sg) >= 2:
-                    pair = sg[:2]
-                else:
-                    continue
-            else:
-                pair = sg_in_sd[:2]
+                no_sd_pair[category] = no_sd_pair.get(category, 0) + 1
+                continue
+            pair = sg_in_sd[:2]
 
             g1, g2 = pair[0], pair[1]
 
@@ -525,7 +524,8 @@ def main():
             if done % 100 == 0:
                 print(f"    {category}: {done} pairs processed...", flush=True)
 
-        print(f"  {category}: {done} pairs computed, {skipped} skipped", flush=True)
+        print(f"  {category}: {done} pairs computed, {skipped} skipped, "
+              f"{no_sd_pair.get(category, 0)} HOGs with < 2 spruce SD-list genes (not dated)", flush=True)
 
     process_kaks_hogs(shared_SD, 'shared_SD')
     process_kaks_hogs(spruce_only_SD, 'spruce_only_SD')

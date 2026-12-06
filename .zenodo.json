@@ -2,11 +2,26 @@
   "upload_type": "software",
   "title": "conifer-stress-comparative-genomics: analysis code for \"Comparative genomics of abiotic stress response in Norway spruce and Scots pine\"",
   "creators": [
-    { "name": "Street, Nathaniel", "affiliation": "Umeå University" }
+    {
+      "name": "Street, Nathaniel",
+      "affiliation": "Umeå University"
+    }
   ],
   "license": "GPL-3.0",
   "related_identifiers": [
-    { "relation": "isSupplementedBy", "identifier": "10.17044/scilifelab.32593647", "scheme": "doi", "resource_type": "dataset" },
-    { "relation": "isSupplementedBy", "identifier": "10.17044/scilifelab.28737623", "scheme": "doi", "resource_type": "dataset" }
-  ]
+    {
+      "relation": "isSupplementedBy",
+      "identifier": "10.17044/scilifelab.32593647",
+      "scheme": "doi",
+      "resource_type": "dataset"
+    },
+    {
+      "relation": "isSupplementedBy",
+      "identifier": "10.17044/scilifelab.28737623",
+      "scheme": "doi",
+      "resource_type": "dataset"
+    }
+  ],
+  "version": "v2.0",
+  "description": "Analysis code for the comparative study of cold and drought responses in Norway spruce and Scots pine (van Zalen et al.). Version v2.0 is the code of the revised manuscript; see RELEASE_NOTES.md."
 }

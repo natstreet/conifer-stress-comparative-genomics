@@ -17,9 +17,12 @@ OUT   <- "results/final_figures"
 
 # ── PANEL a: dN/dS vs conservation breadth (threshold-free) ──────────────────
 yn <- as.data.table(read.table(file.path(INTEG,"cross_species_dnds_yn00.tsv"), sep="\t", header=TRUE))
-wp <- fread(file.path(RDAT,"weighted_gene_pairs.tsv"))
-wp[, breadth := cold_needle_present + cold_root_present + drought_needle_present + drought_root_present]
-gb  <- wp[, .(breadth = max(breadth, na.rm=TRUE)), by=.(pa_gene=Species1)]   # gene's best-conserved co-expressolog
+# TESTABLE pairs only: both genes ComPlEx nodes in >= 1 comparison (universes/testable_pairs_1to1.tsv,
+# integration_analysis.R); an untested pair has breadth 0 by construction. Applies to panels a and b.
+yn <- merge(yn, fread(file.path(INTEG,"universes","testable_pairs_1to1.tsv"))[, .(pa_gene, ps_gene)], by=c("pa_gene","ps_gene"))
+# Conservation breadth = number of the four comparisons in which the GENE has >= 1 co-expressolog with any
+# partner (gene_coexpression_<species>.tsv, build_gene_coexpression.R); spruce gene on the spruce axis, pine gene on the pine axis.
+gb    <- fread(file.path(INTEG,"gene_coexpression_spruce.tsv"))[, .(pa_gene = gene, breadth)]
 deg <- fread(file.path(INTEG,"network_degree.tsv")); setnames(deg, c("pa_gene","degree"))
 sc  <- fread("data/expression/SC_expression.txt"); sd_ <- fread("data/expression/SD_expression.txt")
 setnames(sc,1,"pa_gene"); setnames(sd_,1,"pa_gene")
@@ -55,7 +58,7 @@ sc_fn <- function(v) yl[1] + (v - d_lo)/(d_hi - d_lo) * (yl[2]-yl[1])
 ORANGE <- "#C05621"; BLUE <- "#2B6CB0"
 # Derive the P-value annotation from the computed value.
 # If the Spearman p underflows to 0, floor at the smallest representable double.
-p_exp  <- if (sp$p.value <= 0) ceiling(log10(.Machine$double.xmin)) else floor(log10(sp$p.value))
+p_exp  <- if (sp$p.value <= 0) ceiling(log10(.Machine$double.xmin)) else ceiling(log10(sp$p.value))   # smallest power of ten above P, so "P < 10^k" holds
 lab1   <- sprintf("paste('Spearman ', rho, ' = %.2f, ', italic(P), ' < 10'^%d)", sp$estimate, p_exp)
 lab2 <- sprintf("paste('partial ', rho, ' (expression-controlled) = %.2f')", pr$estimate)
 pa <- ggplot() +
@@ -87,7 +90,7 @@ pa <- ggplot() +
 # Reciprocal of panel a: dN/dS is the same cross-species (per 1:1 orthologue pair) value, re-keyed on the
 # pine gene (ps_gene); conservation breadth keyed on Species2 (pine); pine network degree and pine
 # expression. Stats are written to a TSV so the annotated pine Spearman is reproducible.
-gb_pi  <- wp[, .(breadth = max(breadth, na.rm=TRUE)), by=.(ps_gene=Species2)]
+gb_pi  <- fread(file.path(INTEG,"gene_coexpression_pine.tsv"))[, .(ps_gene = gene, breadth)]
 deg_pi <- fread(file.path(INTEG,"network_degree_PINE.tsv")); setnames(deg_pi, c("ps_gene","degree"))
 pc <- fread("data/expression/PC_expression.txt"); pd_ <- fread("data/expression/PD_expression.txt")
 setnames(pc,1,"ps_gene"); setnames(pd_,1,"ps_gene")
@@ -114,7 +117,7 @@ cat(sprintf("Panel a' (pine): n=%d, Spearman rho=%.3f (p=%.2g), partial(expr) rh
             n_pi, sp_pi$estimate, sp_pi$p.value, pr_pi$estimate, pr_pi$p.value)); print(dsum_pi)
 d_lo_pi <- floor(min(gsum_pi$dq25)/10)*10; d_hi_pi <- ceiling(max(gsum_pi$dq75)/10)*10
 sc_pi <- function(v) yl[1] + (v - d_lo_pi)/(d_hi_pi - d_lo_pi) * (yl[2]-yl[1])
-p_exp_pi <- if (sp_pi$p.value <= 0) ceiling(log10(.Machine$double.xmin)) else floor(log10(sp_pi$p.value))
+p_exp_pi <- if (sp_pi$p.value <= 0) ceiling(log10(.Machine$double.xmin)) else ceiling(log10(sp_pi$p.value))
 lab1_pi <- sprintf("paste('Spearman ', rho, ' = %.2f, ', italic(P), ' < 10'^%d)", sp_pi$estimate, p_exp_pi)
 lab2_pi <- sprintf("paste('partial ', rho, ' (expression-controlled) = %.2f')", pr_pi$estimate)
 pa_pi <- ggplot() +

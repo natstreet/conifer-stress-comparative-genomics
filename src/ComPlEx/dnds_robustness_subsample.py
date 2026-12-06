@@ -9,7 +9,7 @@ This re-estimates a STRATIFIED SUBSAMPLE of 1:1 spruce-pine pairs with two indep
 then compares per-category medians, the dN/dS-vs-conservation-breadth Spearman rho, and the per-pair
 correlation against the yn00 values on the same pairs. Subsample only; fixed seed.
 
-Env overrides: INTEG_DIR, PRANK_BIN, CODEML_BIN, DATA_ROOT, SPRUCE_CDS, PINE_CDS, PER_CAT, SEED, NPROC.
+Env overrides: INTEG_DIR, OUT_DIR, PRANK_BIN, CODEML_BIN, DATA_ROOT, SPRUCE_CDS, PINE_CDS, PER_CAT, SEED, NPROC.
 """
 import os, sys, gzip, random, subprocess, tempfile, shutil, re, csv, math
 from statistics import median
@@ -28,6 +28,7 @@ PINE_CDS   = os.environ.get("PINE_CDS",   os.path.join(DATA_ROOT, "pinev1",   "P
 PER_CAT    = int(os.environ.get("PER_CAT", "350"))
 SEED       = int(os.environ.get("SEED", "42"))
 NPROC      = int(os.environ.get("NPROC", "6"))
+OUT_DIR    = os.environ.get("OUT_DIR", I)   # outputs; Figure S7 is drawn only when OUT_DIR == INTEG_DIR (primary draw)
 CATS       = ["conserved", "cold_specific", "drought_specific", "multi_tissue", "not_coex"]
 
 def load_cds(path):
@@ -167,8 +168,14 @@ def main():
             k = (row["pa_gene"], row["ps_gene"])
             cat_of[k] = row["coex_category"]
             ntis_of[k] = int(row["n_tissues"]) if row.get("n_tissues", "").strip() else 0
+    # draw only TESTABLE pairs (both genes ComPlEx nodes in >= 1 comparison; universes/testable_pairs_1to1.tsv from
+    # integration_analysis.R): an untested pair is not_coex by construction
+    with open(os.path.join(I, "universes", "testable_pairs_1to1.tsv")) as fh:
+        testable = {(row["pa_gene"], row["ps_gene"]) for row in csv.DictReader(fh, delimiter="\t")}
     pool = {c: [] for c in CATS}
     for k, dnds in yn.items():
+        if k not in testable:
+            continue
         c = cat_of.get(k)
         if c in pool:
             pool[c].append((k[0], k[1], c, ntis_of[k], dnds))
@@ -194,7 +201,8 @@ def main():
     with Pool(NPROC) as p:
         res = p.map(worker, tasks)
 
-    outp = os.path.join(I, "dnds_robustness_subsample.tsv")
+    os.makedirs(OUT_DIR, exist_ok=True)
+    outp = os.path.join(OUT_DIR, "dnds_robustness_subsample.tsv")
     with open(outp, "w") as fh:
         fh.write("pa_gene\tps_gene\tcoex_category\tn_tissues\tyn00_dNdS\tcodeml_dNdS\taln_identity_pct\tcodeml_dS\tstatus\n")
         for row in res:
@@ -203,7 +211,7 @@ def main():
     print("\nusable (ok + codeml dS<5): %d / %d" % (len(ok), len(sample)), flush=True)
 
     # ---- summary ----
-    summ = os.path.join(I, "dnds_robustness_summary.tsv")
+    summ = os.path.join(OUT_DIR, "dnds_robustness_summary.tsv")
     with open(summ, "w") as fh:
         fh.write("metric\tcategory\tyn00\tcodeml\n")
         for c in CATS:
@@ -227,7 +235,14 @@ def main():
     print("gradient rho (dN/dS vs breadth): yn00 %.3f  codeml %.3f | per-pair rho %.3f"
           % (rho_yn, rho_cm, rho_pair), flush=True)
 
-    # ---- per-pair scatter -> Supplementary Figure S6 (plain-language legend to match the main text) ----
+    # ---- per-pair scatter -> Supplementary Figure S7 (plain-language legend to match the main text) ----
+    if os.path.abspath(OUT_DIR) != os.path.abspath(I):
+        return
+    draw_figure_s6(ok)
+
+
+def draw_figure_s6(ok):
+    """Per-pair yn00 vs codeml scatter -> Supplementary Figure S7 (results/final_figures)."""
     try:
         import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
         cols = {"conserved": "#1b9e77", "cold_specific": "#7570b3", "drought_specific": "#d95f02",
@@ -249,11 +264,24 @@ def main():
         ax.legend(fontsize=6, markerscale=1.5, frameon=False)
         fig.tight_layout()
         figdir = "results/final_figures"; os.makedirs(figdir, exist_ok=True)
-        fig.savefig(os.path.join(figdir, "FigureS6.pdf"), bbox_inches="tight")
-        fig.savefig(os.path.join(figdir, "FigureS6.png"), dpi=150, bbox_inches="tight")
-        print("wrote results/final_figures/FigureS6.pdf/.png", flush=True)
+        fig.savefig(os.path.join(figdir, "FigureS7.pdf"), bbox_inches="tight")
+        fig.savefig(os.path.join(figdir, "FigureS7.png"), dpi=150, bbox_inches="tight")
+        print("wrote results/final_figures/FigureS7.pdf/.png", flush=True)
     except Exception as e:
         print("scatter skipped:", e, flush=True)
 
+
+def plot_only():
+    """PLOT_ONLY=1: redraw Figure S7 from OUT_DIR/dnds_robustness_subsample.tsv without re-aligning (same usable
+    filter as main: status ok, codeml dN/dS present, codeml dS < 5)."""
+    rows = []
+    with open(os.path.join(OUT_DIR, "dnds_robustness_subsample.tsv")) as fh:
+        for r in csv.DictReader(fh, delimiter="\t"):
+            if r["status"] == "ok" and r["codeml_dNdS"] != "" and float(r["codeml_dS"]) < 5:
+                rows.append((r["pa_gene"], r["ps_gene"], r["coex_category"], int(r["n_tissues"]),
+                             float(r["yn00_dNdS"]), r["codeml_dNdS"], r["aln_identity_pct"], r["codeml_dS"], r["status"]))
+    print("usable pairs:", len(rows), flush=True)
+    draw_figure_s6(rows)
+
 if __name__ == "__main__":
-    main()
+    plot_only() if os.environ.get("PLOT_ONLY") == "1" else main()

@@ -7,7 +7,7 @@ For every SD pair and context, divergence is 1 - Pearson correlation of the two
 copies' expression profiles across that context's samples; pairs whose mean
 expression is below MIN_EXPR in either copy are left as NA. These per-pair,
 per-context divergence values feed the promoter TE-Jaccard vs expression-
-divergence analysis (Supplementary Figure S3).
+divergence analysis.
 
 Output:
   sd_pair_expression_divergence.tsv  -- hog_id, gene1, gene2, category, species,

@@ -13,5 +13,5 @@ type: software
 license: GPL-3.0
 repository-code: https://github.com/natstreet/conifer-stress-comparative-genomics
 doi: 10.5281/zenodo.21628206
-version: v1.2
-date-released: "2026-08-30"
+version: v2.0
+date-released: "2026-12-06"

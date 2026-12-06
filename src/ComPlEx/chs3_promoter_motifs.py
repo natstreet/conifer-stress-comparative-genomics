@@ -48,9 +48,9 @@ PROJ = Path(os.getcwd())
 DEPOSIT = Path(os.environ.get("SPRUCE_PINE_DEPOSIT", os.getcwd()))   # repo root (driver sets this)
 
 UPSTREAM_FA = Path(os.environ.get("UPSTREAM_FA", DEPOSIT / "spruce_upstream_20kb.fa.gz"))
-MOTIFS_MEME = Path(os.environ.get("MOTIFS_MEME", DEPOSIT / "PlantTFDB_motifs.meme"))
+MOTIFS_MEME = Path(os.environ.get("MOTIFS_MEME", DEPOSIT / "data/motifs/PlantTFDB_motifs.meme"))
 ATH_INFO = Path(os.environ.get("ATH_INFO",
-                DEPOSIT / "Ath_TF_binding_motifs_information.txt"))   # PlantTFDB, see SOURCES.tsv
+                DEPOSIT / "data/motifs/Ath_TF_binding_motifs_information.txt"))   # PlantTFDB, see SOURCES.tsv
 KAKS_FILE = Path(os.environ.get("KAKS_FILE", DEPOSIT / "kaks_results.tsv"))
 FIMO = os.environ.get("FIMO", os.path.expanduser(
     "~/miniforge3/envs/meme_env/bin/fimo"))

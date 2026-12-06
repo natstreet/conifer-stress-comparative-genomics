@@ -26,6 +26,7 @@ OUT  <- "results/final_figures"; dir.create(OUT, showWarnings = FALSE, recursive
 
 ## ---- universe + gene->orthogroup maps (per species) -------------------------
 x <- read.table(OGX, sep = "\t", header = TRUE, stringsAsFactors = FALSE, quote = "")
+x <- x[x$Ortholog_Group != "No orthogroup", ]   # placeholder for genes without an orthogroup, not an orthogroup
 sp_map <- x[x$species == "Picea_abies",     c("gene", "Ortholog_Group")]
 pi_map <- x[x$species == "Pinus_sylvestris", c("gene", "Ortholog_Group")]
 universe <- intersect(unique(sp_map$Ortholog_Group), unique(pi_map$Ortholog_Group))

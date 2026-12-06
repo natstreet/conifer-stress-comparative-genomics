@@ -8,8 +8,8 @@
 ##   lost_or_diverged = no member in the SISTER conifer, but >=1 member in some outgroup (angiosperm and/or
 ##                      other gymnosperm) -> ancient gene whose 1:1 sister partner was lost / strongly diverged.
 ##   expanded_family  = the sister conifer HAS >=1 member, but the relationship is non-1:1.
-## NOTE: this is an orthogroup-level (N10 hierarchical) view — a DIFFERENT method from the reciprocal-best
-## 1:1 backbone that set the no_1to1 flag; frame the text as "broad-species orthogroup analysis".
+## NOTE: this is an orthogroup-level (N10 hierarchical) view — a DIFFERENT method from the strict 1:1 backbone
+## that set the no_1to1 flag; frame the text as "broad-species orthogroup analysis".
 suppressPackageStartupMessages(library(data.table))
 I   <- Sys.getenv("INTEG_DIR", "results/integration")
 ## N0 = root node of the 27-species OrthoFinder run: ALL species (angiosperms, other gymnosperms, moss)
@@ -60,7 +60,8 @@ classify <- function(genes, gmap, sister_flag) {   # sister_flag: "has_psylv" (s
 }
 sp_nc <- fread(file.path(I, "not_coex_de_genes.tsv"))[mechanism == "no_1to1_ortholog", pa_gene]
 pi_nc <- fread(file.path(I, "not_coex_de_genes_PINE.tsv"))[mechanism == "no_1to1_ortholog", ps_gene]
-stopifnot(length(sp_nc) == 1859L, length(pi_nc) == 2676L)   # sanity gate
+bb_1to1 <- fread(file.path(I, "integration_backbone_1to1.tsv"))   # consistency gate (no hard-coded counts)
+stopifnot(!anyDuplicated(sp_nc), !anyDuplicated(pi_nc), !any(sp_nc %in% bb_1to1$pa_gene), !any(pi_nc %in% bb_1to1$ps_gene))
 
 sp_cls <- classify(sp_nc, sp_map, "has_psylv")[, species := "Picea_abies"]
 pi_cls <- classify(pi_nc, pi_map, "has_picea")[, species := "Pinus_sylvestris"]

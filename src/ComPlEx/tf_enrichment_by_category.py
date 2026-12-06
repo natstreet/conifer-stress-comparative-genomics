@@ -7,14 +7,13 @@ categories, with Fisher's exact test (each category vs the rest, and conserved v
 not_coex).
 
 Universe (built from the current pipeline inputs):
-  * testable universe = spruce genes that (a) are expressed (SC or SD expression matrix)
-    AND (b) belong to an ortholog group containing >= 1 Pinus sylvestris gene, per
-    ComPlEx's own ortholog table doc/genes_ortholog_categories.tsv. This is the set of
-    genes that COULD be scored as a cross-species co-expressolog (100% of the 24,989
-    co-expressolog spruce genes are covered by this table).
-  * coex_category per gene = best-pval co-expressolog pair in weighted_gene_pairs.tsv,
-    with the Methods `conserved` threshold NegLog10CliqueSum >= 10 (matches cliques_step2
-    C_SUM and integration_analysis.R).
+  * testable universe = spruce genes that (a) are expressed (SC or SD expression matrix),
+    (b) belong to an ortholog group containing >= 1 Pinus sylvestris gene (doc/genes_ortholog_categories.tsv,
+    "No orthogroup" excluded) AND (c) are ComPlEx nodes in >= 1 comparison (their pine orthologue is expressed in the
+    same comparison; results/integration/universes/testable_genes_spruce.tsv). Only these genes COULD be scored as a
+    cross-species co-expressolog.
+  * coex_category per gene = from all of the gene's co-expressologs (gene_coexpression_spruce.tsv,
+    build_gene_coexpression.R).
   * not_coex = testable-universe genes with no co-expressolog in any tissue.
 
 Inputs (run from the AbioticStressConifers directory):
@@ -58,6 +57,8 @@ def ortholog_to_pine():
     with open(ORTHO) as f:
         for d in csv.DictReader(f, delimiter='\t'):
             og = d["Ortholog_Group"]
+            if og == "No orthogroup":      # placeholder for genes without an orthogroup
+                continue
             if d["species"] == "Pinus_sylvestris":
                 og_has_pine.add(og)
             elif d["species"] == "Picea_abies":
@@ -66,22 +67,10 @@ def ortholog_to_pine():
 
 
 def coex_category_by_gene():
-    """best-pval co-expressolog pair per spruce gene -> category (threshold applied)."""
-    best = {}
-    with open(WGP) as f:
-        for d in csv.DictReader(f, delimiter='\t'):
-            g = base(d["Species1"])
-            bp = float(d["best_pval"])
-            cons = d["conserved"] in ("TRUE", "True", "1")
-            s = float(d["NegLog10CliqueSum"])
-            cs = d["cold_specific"] in ("TRUE", "True", "1")
-            ds = d["drought_specific"] in ("TRUE", "True", "1")
-            cat = ("conserved" if (cons and s >= C_SUM) else
-                   "cold_specific" if cs else
-                   "drought_specific" if ds else "multi_tissue")
-            if g not in best or bp < best[g][0]:
-                best[g] = (bp, cat)
-    return {g: v[1] for g, v in best.items()}
+    """per-gene category from ALL of the gene's co-expressologs (gene_coexpression_spruce.tsv from
+    build_gene_coexpression.R; tested genes only)."""
+    with open("results/integration/gene_coexpression_spruce.tsv") as f:
+        return {base(d["gene"]): d["category"] for d in csv.DictReader(f, delimiter='\t')}
 
 
 def tf_set():
@@ -99,6 +88,11 @@ def main():
     expr = expression_universe()
     orth = ortholog_to_pine()
     universe = expr & orth
+    # TESTABLE genes only: ComPlEx nodes in >= 1 comparison, i.e. the pine orthologue is also expressed
+    # in that comparison (results/integration/universes/testable_genes_spruce.tsv, build_testable_universe.R). Genes with a
+    # pine orthologue that was never co-expressed-tested would be not_coex by construction.
+    with open("results/integration/universes/testable_genes_spruce.tsv") as f:
+        next(f); universe &= {base(l.split("\t")[0]) for l in f}
     cat_of = coex_category_by_gene()
     tf = tf_set()
     cat_gene = {g: cat_of.get(g, "not_coex") for g in universe}
@@ -124,7 +118,7 @@ def main():
     a, b = sum(g in tf for g in cc), sum(g in tf for g in nc)
     orr, p = fisher_exact([[a, len(cc) - a], [b, len(nc) - b]])
 
-    print(f"testable universe: {tot} spruce genes (expressed & pine-ortholog); TF total {tot_tf}")
+    print(f"testable universe: {tot} spruce genes (ComPlEx nodes in >= 1 comparison); TF total {tot_tf}")
     for r in rows:
         print(f"  {r['category']:16} n={r['n']:5} TF={r['n_tf']:4} ({r['pct_tf']}%)  "
               f"OR_vs_rest={r['odds_ratio_vs_rest']}  P={r['p_value']:.2e}")

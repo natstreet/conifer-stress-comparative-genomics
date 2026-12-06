@@ -1,5 +1,5 @@
 #!/usr/bin/env Rscript
-# figureS5_integrative_model.R — Supplementary Figure S5
+# figureS6_integrative_model.R — Supplementary Figure S6 (duplication terms drawn in grey: covariates, not interpreted)
 #
 # Three-method comparison of the standardised effects of genomic/evolutionary and
 # co-expression-intrinsic features on co-expression conservation breadth, from the
@@ -30,19 +30,23 @@ m   <- merge(m, imp, by = c("model", "term"), all.x = TRUE)
 
 LAB <- c(zdeg = "Network degree", zexpr = "Expression level",
          shared_SD = "Shared segmental duplication", spruce_SD = "Lineage-specific duplication",
-         pav = "Presence-absence variation", zdnds = "dN/dS (sequence constraint)",
-         zte = "Promoter-TE divergence")
+         pav = "Presence-absence variation", pav_not_scored = "PAV not scored", zdnds = "dN/dS (sequence constraint)",
+         zte = "Promoter-TE similarity")
 feat_levels <- rev(c("dN/dS (sequence constraint)", "Shared segmental duplication",
-                     "Lineage-specific duplication", "Presence-absence variation",
-                     "Promoter-TE divergence", "Network degree", "Expression level"))
+                     "Lineage-specific duplication", "Presence-absence variation", "PAV not scored",
+                     "Promoter-TE similarity", "Network degree", "Expression level"))
 m[, feature := factor(LAB[term], levels = feat_levels)]
 m[, panel := factor(ifelse(grepl("^A", model), "Genome-wide features\n(all co-expression genes)",
                            "Sequence-constraint features\n(1:1 orthologues)"))]
 # Fixed structural grouping (not a per-method significance claim): co-expression-intrinsic
 # (degree, expression) vs genomic/evolutionary predictor. Significance is read from the CIs.
+# Duplication terms stay in Model A as covariates but are not interpreted: duplication adds relatives with
+# which a conserved co-expressolog can be found and fails proportional odds; it is reported from the category tests (Table S8).
 m[, kind := fifelse(term %in% c("zdeg", "zexpr"), "Co-expression-intrinsic",
-                    "Genomic / evolutionary predictor")]
-KIND_COL <- c("Co-expression-intrinsic" = "#2166AC", "Genomic / evolutionary predictor" = "#B2182B")
+            fifelse(term %in% c("shared_SD", "spruce_SD", "pav_not_scored"), "Covariate, not interpreted",
+                    "Genomic / evolutionary predictor"))]
+KIND_COL <- c("Co-expression-intrinsic" = "#2166AC", "Genomic / evolutionary predictor" = "#B2182B",
+              "Covariate, not interpreted" = "grey70")
 
 base <- function(p) p +
   facet_grid(panel ~ ., scales = "free_y", space = "free_y", switch = "y") +
@@ -85,6 +89,6 @@ fig <- (pa | pb | pc) +
   plot_annotation(tag_levels = "a") &
   theme(legend.position = "bottom", plot.tag = element_text(size = 12, face = "bold"))
 
-ggsave(file.path(OUT, "FigureS5.pdf"), fig, width = 26, height = 12, units = "cm")
-ggsave(file.path(OUT, "FigureS5.png"), fig, width = 26, height = 12, units = "cm", dpi = 300)
-cat("Saved FigureS5.pdf and FigureS5.png (3-method comparison)\n")
+ggsave(file.path(OUT, "FigureS6.pdf"), fig, width = 26, height = 12, units = "cm")
+ggsave(file.path(OUT, "FigureS6.png"), fig, width = 26, height = 12, units = "cm", dpi = 300)
+cat("Saved FigureS6.pdf and FigureS6.png (3-method comparison)\n")

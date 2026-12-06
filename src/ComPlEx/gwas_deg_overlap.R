@@ -95,3 +95,19 @@ cold_tab <- gene_level(deg_res$SCN, cold_gwas)
 fwrite(cold_tab,    file.path(INTEG, "gwas_cold_deg_overlap.tsv"),    sep = "\t"); report("gwas_cold_deg_overlap.tsv", cold_tab)
 drought_tab <- gene_level(deg_res$SDN, drought_gwas)
 fwrite(drought_tab, file.path(INTEG, "gwas_drought_deg_overlap.tsv"), sep = "\t"); report("gwas_drought_deg_overlap.tsv", drought_tab)
+
+# ── Is the GWAS x DEG overlap larger than the contrast's DEG rate predicts? ──
+# Universe = genes with a tested P (non-NA padj after independent filtering) in that contrast; Fisher's exact test of
+# GWAS membership vs DE (padj < 0.01, |log2FC| >= 2); expected = GWAS genes tested x DEG rate. Same contrasts as above.
+fisher_overlap <- function(res, gwas_set, set_name, contrast) {
+  t <- as.data.table(res)[!is.na(padj)]
+  t[, `:=`(de = padj < 0.01 & abs(log2FoldChange) >= 2, g = gene %in% gwas_set)]
+  ft <- fisher.test(table(factor(t$g, c(TRUE, FALSE)), factor(t$de, c(TRUE, FALSE))))
+  data.table(gwas_set = set_name, contrast = contrast, n_tested = nrow(t), n_gwas_tested = t[(g), .N],
+             n_gwas_de = t[g & de, .N], n_gwas_de_up = t[g & de & log2FoldChange > 0, .N], n_gwas_de_down = t[g & de & log2FoldChange < 0, .N],
+             deg_rate = round(t[, mean(de)], 4), expected = round(t[(g), .N] * t[, mean(de)], 2),
+             OR = round(unname(ft$estimate), 3), ci_lo = round(ft$conf.int[1], 3), ci_hi = round(ft$conf.int[2], 3), p = signif(ft$p.value, 3))
+}
+ov_test <- rbind(fisher_overlap(deg_res$SCN, cold_gwas, "bio10+bio11 (cold temp)", "SCN neg5C_10d vs 20C_0h"),
+                 fisher_overlap(deg_res$SDN, drought_gwas, "bio18+bio19 (precip)", "SDN Collapse vs 80%"))
+fwrite(ov_test, file.path(INTEG, "gwas_deg_overlap_test.tsv"), sep = "\t"); print(ov_test)

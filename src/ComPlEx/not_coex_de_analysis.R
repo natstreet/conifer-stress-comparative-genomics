@@ -77,14 +77,11 @@ wp <- as.data.table(weighted_gene_pairs)
 setnames(wp, c("Species1","Species2"), c("pa_gene","ps_gene"))
 wp_best <- wp[order(best_pval)][!duplicated(paste(pa_gene, ps_gene))]
 
-wp_gene_cat <- wp_best[order(best_pval)][!duplicated(pa_gene), .(
-  pa_gene,
-  coex_category = fifelse(conserved, "conserved",
-    fifelse(cold_specific, "cold_specific",
-    fifelse(drought_specific, "drought_specific", "multi_tissue"))),
-  best_ps_gene = ps_gene,
-  best_pval
-)]
+# Gene category from ALL of the gene's co-expressologs (gene_coexpression_spruce.tsv, tested genes); the
+# best-P partner is still recorded (best_ps_gene) for the mechanism columns. not_coex is the same under any rule.
+wp_best_partner <- wp_best[order(best_pval)][!duplicated(pa_gene), .(pa_gene, best_ps_gene = ps_gene, best_pval)]
+wp_gene_cat <- merge(fread(file.path(OUTDIR, "gene_coexpression_spruce.tsv"))[, .(pa_gene = gene, coex_category = category)],
+                     wp_best_partner, by = "pa_gene", all.x = TRUE)
 
 universe_dt <- data.table(pa_gene = spruce_universe)
 universe_dt <- merge(universe_dt, wp_gene_cat, by = "pa_gene", all.x = TRUE)
@@ -92,8 +89,9 @@ universe_dt[is.na(coex_category), coex_category := "not_coex"]
 
 # ── Load 1:1 ortholog backbone ─────────────────────────────────────────────────
 cat("Loading 1:1 ortholog backbone...\n")
-backbone <- fread(file.path(SD_DIR, "interspecies_aa_identity.tsv"))
-cat(sprintf("  1:1 HOG orthologs: %d\n", nrow(backbone)))
+backbone <- fread(file.path(OUTDIR, "integration_backbone_1to1.tsv"))   # the single 1:1 definition
+stopifnot(!anyDuplicated(backbone$pa_gene), !anyDuplicated(backbone$ps_gene))
+cat(sprintf("  1:1 orthologue pairs: %d\n", nrow(backbone)))
 
 # ── Build analysis table: spruce DE × ortholog status × co-expressolog ─────────
 cat("\nBuilding DE × ortholog × co-expressolog table...\n")
@@ -165,7 +163,7 @@ print(de_cat)
 fwrite(de_cat, file.path(OUTDIR, "de_coex_category_distribution.tsv"), sep = "\t")
 
 # Per-gene DE-set co-expressolog category (the assignment underlying the distribution above),
-# committed so downstream tables (e.g. Supplementary Table S8) can join the paper's category per gene.
+# committed so downstream tables (e.g. Supplementary Table S10) can join the paper's category per gene.
 fwrite(de_tbl[, .(pa_gene, coex_category, n_de_tissues, stress_type)][order(pa_gene)],
        file.path(OUTDIR, "de_gene_coex_category.tsv"), sep = "\t")
 

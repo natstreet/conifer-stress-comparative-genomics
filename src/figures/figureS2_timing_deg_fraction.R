@@ -13,8 +13,9 @@
 ## FIGURE (FigureS2.{pdf,png}): 4 panels (one per sampling point). Per
 ## timepoint, one stacked bar per species = fraction of that species' DEGs (gene
 ## level) lying in shared orthogroups vs species-specific.
-## TABLE (Supplementary_Table_S3_timing_overlap.{csv,xlsx}): orthogroup-level counts,
-## Jaccard, fold-enrichment, hypergeometric P, and a low-power flag.
+## TABLE (Supplementary_Table_S3_timing_overlap.{csv,xlsx}; xlsx sheet 2 = results/deg_overlap_vs_chance.tsv): orthogroup-level counts,
+## Jaccard, fold-enrichment, hypergeometric P, the orthogroup-size-aware null (expected shared count,
+## observed/expected, empirical P; from deg_overlap_size_null.R, which must run first) and a low-power flag.
 ##
 ## Run from AbioticStressConifers/:  Rscript src/figures/figureS2_timing_deg_fraction.R
 suppressPackageStartupMessages({ library(DESeq2); library(matrixStats); library(ggplot2) })
@@ -27,6 +28,7 @@ OUTT <- "results/integration";   dir.create(OUTT, showWarnings = FALSE, recursiv
 
 ## ---- universe + gene->orthogroup maps ---------------------------------------
 x <- read.table(OGX, sep = "\t", header = TRUE, stringsAsFactors = FALSE, quote = "")
+x <- x[x$Ortholog_Group != "No orthogroup", ]   # placeholder for genes without an orthogroup, not an orthogroup
 sp_map <- x[x$species == "Picea_abies",     c("gene", "Ortholog_Group")]
 pi_map <- x[x$species == "Pinus_sylvestris", c("gene", "Ortholog_Group")]
 universe <- intersect(unique(sp_map$Ortholog_Group), unique(pi_map$Ortholog_Group))
@@ -96,11 +98,36 @@ tab <- do.call(rbind, tab); frac <- do.call(rbind, frac)
 
 ## ---- table out --------------------------------------------------------------
 tab$P <- signif(tab$P, 3)
+## orthogroup-size-aware null (deg_overlap_size_null.R, test = tableS3) next to the hypergeometric test;
+## its observed counts must equal this table's, row by row
+sn <- read.delim("results/integration/deg_overlap_size_null.tsv", comment.char = "#", check.names = FALSE)
+sn <- sn[sn$test == "tableS3", c("context", "point", "spruce_DEG_OGs", "pine_DEG_OGs", "shared",
+                                 "null_expected", "obs_over_exp", "empirical_P", "B")]
+names(sn) <- c("sampling_point", "timepoint", "sn_spruce", "sn_pine", "sn_shared",
+               "size_null_expected", "obs_over_size_null_expected", "size_null_empirical_P", "size_null_B")
+tab <- merge(tab, sn, by = c("sampling_point", "timepoint"), all.x = TRUE, sort = FALSE)
+stopifnot(!anyNA(tab$sn_shared), tab$sn_spruce == tab$spruce_DEG_OGs, tab$sn_pine == tab$pine_DEG_OGs,
+          tab$sn_shared == tab$shared)
+tab <- tab[order(match(tab$sampling_point, names(samplings)), match(paste(tab$sampling_point, tab$timepoint),
+           paste(frac$sampling_point, frac$timepoint))), setdiff(names(tab), c("sn_spruce", "sn_pine", "sn_shared"))]
+tab <- tab[, c(setdiff(names(tab), "low_power"), "low_power")]
 write.csv(tab, file.path(OUTT, "Supplementary_Table_S3_timing_overlap.csv"), row.names = FALSE)
 dir.create("manuscript/supplementary", showWarnings = FALSE, recursive = TRUE)
 # writexl writes a clean minimal xlsx (this openxlsx build emits dangling drawing/printerSettings
 # rels that openpyxl / strict Excel cannot open).
-writexl::write_xlsx(as.data.frame(tab), "manuscript/supplementary/Supplementary_Table_S3_timing_overlap.xlsx")
+# second sheet: within-species overlap of the four DEG sets vs chance (deg_overlap_vs_chance.R, run before)
+within <- read.delim("results/deg_overlap_vs_chance.tsv", check.names = FALSE)
+caption <- paste0("Supplementary Table S3. First sheet: cross-species orthogroup-level DEG overlap by sampling point, ",
+  "with shared counts, Jaccard indices, observed over expected overlap and empirical P-values under the ",
+  "orthogroup-size-preserving permutation null, and, for comparison, hypergeometric fold-enrichment and P-values. ",
+  "Second sheet: within-species overlap between the four DEG sets (cold needle, cold root, drought needle and ",
+  "drought root) for each pair of sets in each species, with set sizes, overlap, Jaccard index, overlap expected ",
+  "by chance given the set sizes, observed over expected overlap and one-sided hypergeometric P-values ",
+  "(Benjamini\u2013Hochberg adjusted within species). ",
+  "The Scots pine cold-root sample at \u22125 \u00b0C, 3 days, is represented by a single library.")
+writexl::write_xlsx(list(Sheet1 = as.data.frame(tab), `Within-species overlap` = within,
+                         Caption = data.frame(Caption = caption, check.names = FALSE)),
+                    "manuscript/supplementary/Supplementary_Table_S3_timing_overlap.xlsx")
 cat("universe N =", N, "\n\nSPOT-CHECK rows:\n")
 sc <- subset(tab, (sampling_point == "cold_root" & timepoint %in% c("5C_6h", "neg5C_10d")) |
                    (sampling_point == "drought_root" & timepoint == "Collapse"))

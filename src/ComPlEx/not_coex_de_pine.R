@@ -41,14 +41,14 @@ spruce_universe <- unique(c(fread(file.path(EXPR,"SC_expression.txt"),select=1)[
 load(file.path(RDATA, "weighted_gene_pairs.RData"))
 wp <- as.data.table(weighted_gene_pairs); setnames(wp, c("Species1","Species2"), c("pa_gene","ps_gene"))
 wp_best <- wp[order(best_pval)][!duplicated(paste(pa_gene, ps_gene))]
-wp_gene_cat <- wp_best[order(best_pval)][!duplicated(ps_gene), .(ps_gene,
-  coex_category = fifelse(conserved,"conserved", fifelse(cold_specific,"cold_specific",
-                   fifelse(drought_specific,"drought_specific","multi_tissue"))))]
+# Gene category from ALL of the gene's co-expressologs (gene_coexpression_pine.tsv, tested genes)
+wp_gene_cat <- fread(file.path(INT, "gene_coexpression_pine.tsv"))[, .(ps_gene = gene, coex_category = category)]
 uni <- merge(data.table(ps_gene = pine_universe), wp_gene_cat, by="ps_gene", all.x=TRUE)
 uni[is.na(coex_category), coex_category := "not_coex"]
 
 # ── 1:1 ortholog backbone ─────────────────────────────────────────────────────
-backbone <- fread(file.path(PROJ_DIR, "interspecies_aa_identity.tsv"))
+backbone <- fread(file.path(INT, "integration_backbone_1to1.tsv"))   # the single 1:1 definition
+stopifnot(!anyDuplicated(backbone$pa_gene), !anyDuplicated(backbone$ps_gene))
 de <- merge(pine_de, uni, by="ps_gene", all.x=TRUE); de[is.na(coex_category), coex_category := "not_coex"]
 de[, has_1to1_orth := ps_gene %in% backbone$ps_gene]
 de <- merge(de, backbone[, .(ps_gene, pa_gene_orth = pa_gene)], by="ps_gene", all.x=TRUE)

@@ -22,7 +22,7 @@ from collections import defaultdict
 from pathlib import Path
 import numpy as np
 import pandas as pd
-from scipy.stats import fisher_exact, spearmanr, kruskal
+from scipy.stats import fisher_exact, spearmanr
 from statsmodels.stats.multitest import multipletests
 
 # Project paths resolved relative to this script (run from anywhere)
@@ -182,14 +182,12 @@ B_df = pd.DataFrame(B_rows)
 B_df.to_csv(INTEG/"cross_species_promoter_te_jaccard.tsv", sep="\t", index=False)
 print(f"  Saved results/integration/cross_species_promoter_te_jaccard.tsv ({len(B_df)} rows)")
 
-# Kruskal-Wallis across categories
+# Descriptive only: no test across categories (the Kruskal-Wallis print was unreported and included untested pairs; removed).
+# The Jaccard covariate is tested only in Model B, on tested 1:1 pairs.
 sub_B = B_df.dropna(subset=["cross_species_te_jaccard"])
 print(f"\n  Pairs with Jaccard: {len(sub_B)} / {len(B_df)}")
 print("  Median cross-species TE Jaccard by co-expression category:")
 print(sub_B.groupby("coex_category")["cross_species_te_jaccard"].agg(["median","mean","count"]))
-kw = kruskal(*[sub_B.loc[sub_B.coex_category==c, "cross_species_te_jaccard"].values
-               for c in sub_B.coex_category.unique() if len(sub_B[sub_B.coex_category==c]) > 5])
-print(f"\n  Kruskal-Wallis: H={kw.statistic:.2f}, p={kw.pvalue:.4g}")
 
 # Spearman: jaccard vs -log10(best_pval)
 if "best_pval" in backbone.columns:

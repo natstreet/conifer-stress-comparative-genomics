@@ -14,7 +14,7 @@
 #            is more likely to carry a TE-derived promoter element.
 #
 #   Item 3: Cross-species Ks / KaKs × co-expressolog conservation
-#            Backbone = 1:1 PA-PS HOG orthologs (interspecies_aa_identity.tsv).
+#            Backbone = strict 1:1 pairs (cross_species_ks.tsv, background_1to1).
 #            Tests whether co-expression conservation correlates with coding
 #            sequence constraint. Includes GO enrichment.
 #
@@ -106,16 +106,15 @@ cat(sprintf("  Spruce expression universe: %d genes\n", length(spruce_universe))
 coex_spruce <- unique(wp_best$pa_gene)
 cat(sprintf("  Spruce genes with >=1 co-expressolog: %d\n", length(coex_spruce)))
 
-# SD genes from within-spruce Ka/Ks analysis
+# SD gene classes: EVERY gene of the spruce duplicated-block list, classed by its N10 HOG
+# (build_sd_gene_classes.R: shared_SD = block genes in both species; lineage_SD = only in spruce; block_unclassed = block
+# gene in no N10 HOG). Genes in no block are the non_SD comparison set. The Ka/Ks pairs (kaks_results.tsv, one dated pair
+# per HOG) are still used for the pair-level analyses below (Item 2).
 log_source("kaks_results", file.path(SD_DIR, "kaks_results.tsv"))
 kaks <- fread(file.path(SD_DIR, "kaks_results.tsv"))
-sd_gene_tbl <- unique(rbind(
-  kaks[, .(pa_gene = gene1, sd_class = category)],
-  kaks[, .(pa_gene = gene2, sd_class = category)]
-))
-# If gene appears in both classes, keep shared_SD
-sd_gene_tbl <- sd_gene_tbl[order(sd_class)][!duplicated(pa_gene)]
-
+log_source("sd_gene_classes", file.path(OUTDIR, "sd_gene_classes.tsv"))
+sd_gene_tbl <- fread(file.path(OUTDIR, "sd_gene_classes.tsv"))[species == "spruce",
+  .(pa_gene = gene, sd_class = fifelse(sd_class == "lineage_SD", "spruce_only_SD", sd_class))]
 cat(sprintf("  SD spruce genes: %d  (shared_SD: %d  spruce_only_SD: %d)\n",
             nrow(sd_gene_tbl),
             sum(sd_gene_tbl$sd_class == "shared_SD"),
@@ -160,15 +159,10 @@ if (nrow(sd_enrichment_dt) > 0) {
   fwrite(sd_enrichment_dt, file.path(OUTDIR, "sd_category_enrichment.tsv"), sep = "\t")
 }
 
-# Also look at co-expressolog category for SD genes with co-expressologs
-# (best category per spruce gene = based on best-pval pair)
-wp_gene_cat <- wp_best[order(best_pval)][!duplicated(pa_gene),
-  .(pa_gene, coex_category = ifelse(
-    conserved & NegLog10CliqueSum >= 10,  "conserved",  # Methods threshold (cliques_step2 C_SUM)
-    ifelse(cold_specific,    "cold_specific",
-    ifelse(drought_specific, "drought_specific",
-                             "multi_tissue"))))]
-
+# Gene co-expression category: from ALL of the gene's co-expressologs (present set over any
+# partner; build_gene_coexpression.R -> gene_coexpression_spruce.tsv, column category). Tested genes only; others stay
+# not_coex here and are excluded by the testable filter below.
+wp_gene_cat <- fread(file.path(OUTDIR, "gene_coexpression_spruce.tsv"))[, .(pa_gene = gene, coex_category = category)]
 universe_dt2 <- merge(universe_dt, wp_gene_cat, by = "pa_gene", all.x = TRUE)
 universe_dt2[is.na(coex_category), coex_category := "not_coex"]
 
@@ -176,6 +170,35 @@ sd_category_table <- universe_dt2[, .N, by = .(sd_class, coex_category)][order(s
 cat("  Co-expressolog category distribution by SD class:\n")
 print(sd_category_table)
 fwrite(sd_category_table, file.path(OUTDIR, "sd_category_counts.tsv"), sep = "\t")
+
+# Category tests use only TESTABLE genes ("report the corrected result"): ComPlEx nodes in >= 1 of the four
+# comparisons (results/integration/universes/testable_genes_spruce.tsv, build_testable_universe.R: expressed, with an
+# orthologue in Scots pine that is expressed in the same comparison). Every other gene is not_coex by construction.
+# Same universe for every SD class, the non-SD background and the popgen tests (Item 4). has_pine_orth (gene content,
+# placeholder "No orthogroup" excluded) is kept for the orthologue-absence test below, which is not a category test.
+og27 <- fread("doc/genes_ortholog_categories.tsv", select = c("gene", "species", "Ortholog_Group"))[Ortholog_Group != "No orthogroup"]
+og_with_pine <- unique(og27[species == "Pinus_sylvestris", Ortholog_Group])
+universe_dt2[, has_pine_orth := pa_gene %in% og27[species == "Picea_abies" & Ortholog_Group %in% og_with_pine, gene]]
+testable_spruce <- fread(file.path(OUTDIR, "universes", "testable_genes_spruce.tsv"))$gene
+universe_dt2[, testable := pa_gene %in% testable_spruce]
+stopifnot(universe_dt2[testable == TRUE, all(has_pine_orth)])
+cat(sprintf("  Testable genes in the expression universe: %d of %d\n", universe_dt2[testable == TRUE, .N], nrow(universe_dt2)))
+dir.create(file.path(OUTDIR, "universes"), showWarnings = FALSE)
+fwrite(universe_dt2[testable == TRUE, .(gene = pa_gene)], file.path(OUTDIR, "universes", "sd_category_spruce.tsv"), sep = "\t")
+fwrite(universe_dt2[, .(gene = pa_gene)], file.path(OUTDIR, "universes", "expression_universe_spruce.tsv"), sep = "\t")
+fwrite(universe_dt2[testable == TRUE, .N, by = .(sd_class, coex_category)][order(sd_class, coex_category)],
+       file.path(OUTDIR, "sd_category_counts_testable.tsv"), sep = "\t")
+# Gene content: share of each SD class without any Scots pine orthologue, vs non-SD genes (Fisher)
+sd_absence <- rbindlist(lapply(c("shared_SD", "spruce_only_SD"), function(cls) {
+  a <- universe_dt2[sd_class == cls & !has_pine_orth, .N]; b <- universe_dt2[sd_class == cls & has_pine_orth, .N]
+  c0 <- universe_dt2[sd_class == "non_SD" & !has_pine_orth, .N]; d0 <- universe_dt2[sd_class == "non_SD" & has_pine_orth, .N]
+  ft <- fisher.test(matrix(c(a, b, c0, d0), 2))
+  data.table(sd_class = cls, n = a + b, n_without_orthologue = a, pct_without = round(100 * a / (a + b), 1),
+             n_nonsd = c0 + d0, nonsd_without = c0, pct_nonsd_without = round(100 * c0 / (c0 + d0), 1),
+             OR = round(unname(ft$estimate), 3), pvalue = ft$p.value)
+}))
+print(sd_absence)
+fwrite(sd_absence, file.path(OUTDIR, "sd_orthologue_absence.tsv"), sep = "\t")
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -211,6 +234,12 @@ pair_class_counts <- sd_pairs[, .N, by = .(sd_class, pair_coex_class)][order(sd_
 pair_class_counts[, pct_within_sd_class := round(100 * N / sum(N), 2), by = sd_class]  # e.g. shared_SD both_coex = 699/945 = 73.97%
 print(pair_class_counts)
 fwrite(pair_class_counts, file.path(OUTDIR, "sd_pair_coexpression_class_counts.tsv"), sep = "\t")
+# Same classification among pairs whose two copies were BOTH tested for co-expression (ComPlEx nodes in >= 1
+# comparison; testable_genes_spruce.tsv). Untested copies are not_coex by construction (text uses this).
+tested <- universe_dt2[testable == TRUE, pa_gene]
+pair_class_tested <- sd_pairs[pa_gene1 %in% tested & pa_gene2 %in% tested, .N, by = .(sd_class, pair_coex_class)][order(sd_class, pair_coex_class)]
+pair_class_tested[, `:=`(n_pairs_tested = sum(N), pct_within_sd_class = round(100 * N / sum(N), 2)), by = sd_class]
+fwrite(pair_class_tested, file.path(OUTDIR, "sd_pair_coexpression_class_counts_tested.tsv"), sep = "\t")
 
 # -- Join stress expression divergence onto SD pairs (for sd_pair_features) -----
 log_source("sd_pair_expression_divergence", file.path(SD_DIR, "sd_pair_expression_divergence.tsv"))
@@ -233,14 +262,12 @@ fwrite(sd_pairs_te, file.path(OUTDIR, "sd_pair_features.tsv"), sep = "	")
 # ═══════════════════════════════════════════════════════════════════════════════
 # Item 3: Cross-species Ks / KaKs × co-expressolog conservation
 #
-# Backbone: all cross-species pairs in cross_species_ks.tsv (pair_type ==
-# "background_1to1"). Despite the label this file includes pairs from
-# multi-copy orthogroups — using it directly recovers ~1,400 co-expressolog
-# pairs that the old 1:1 HOG backbone excluded. One row per unique
-# (pa_gene, ps_gene) pair is retained.
+# Backbone: the strict 1:1 pairs of cross_species_ks.tsv (pair_type == "background_1to1"): one
+# Norway spruce and one Scots pine gene in a row of the OrthoFinder pairwise orthologue table, neither
+# gene in any other row. This file is the single definition of 1:1 used by every analysis.
 #
-# pct_identity is joined from interspecies_aa_identity.tsv where available
-# (strictly 1:1 HOG pairs only; NA for multi-copy pairs).
+# pct_identity is joined from interspecies_aa_identity.tsv where available (pairs that are also
+# one-spruce-one-pine in the N10 hierarchical orthogroups; NA otherwise).
 # ═══════════════════════════════════════════════════════════════════════════════
 cat("\n── Item 3: Ks / KaKs × co-expressolog ─────────────────────────────────\n")
 
@@ -254,6 +281,7 @@ backbone <- ks_raw[pair_type == "background_1to1"][
   .(hog_id, pa_gene, ps_gene)]   # cross_species_ks is a pair list (no NG86 Ka/Ks)
 cat(sprintf("  Backbone: %d cross-species gene pairs (from cross_species_ks.tsv)\n",
             nrow(backbone)))
+stopifnot(!anyDuplicated(backbone$pa_gene), !anyDuplicated(backbone$ps_gene))   # strict 1:1
 
 # Join pct_identity from 1:1 HOG backbone where available
 log_source("interspecies_aa_identity",
@@ -268,7 +296,7 @@ cat(sprintf("  Pairs with pct_identity (strictly 1:1): %d\n",
 backbone <- merge(backbone, wp_best, by = c("pa_gene","ps_gene"), all.x = TRUE)
 backbone[, coex_category := ifelse(
   is.na(n_tissues), "not_coex",
-  ifelse(conserved & NegLog10CliqueSum >= 10,  "conserved",  # Methods threshold (cliques_step2 C_SUM)
+  ifelse(conserved,        "conserved",  # no summed-score rule (it moved no 1:1 pair)
   ifelse(cold_specific,    "cold_specific",
   ifelse(drought_specific, "drought_specific",
                            "multi_tissue"))))]
@@ -282,13 +310,34 @@ fwrite(backbone[, .(hog_id, pa_gene, ps_gene, pct_identity, coex_category,
                     n_tissues, best_pval, tissue_pattern)],
        file.path(OUTDIR, "integration_backbone_1to1.tsv"), sep = "\t")
 
-# Cross-species Ka/Ks is reported as PAML YN00 dN/dS (cross_species_dnds_yn00.tsv; see table_s6 and
+# Testable 1:1 pairs: a pair can receive a co-expression category only in comparisons where BOTH genes
+# are ComPlEx nodes (testable_genes_<species>.tsv, build_testable_universe.R). Pairs tested in no comparison are
+# not_coex by construction and are excluded from every 1:1-pair test over categories or breadth.
+tg_s <- fread(file.path(OUTDIR, "universes", "testable_genes_spruce.tsv"))
+tg_p <- fread(file.path(OUTDIR, "universes", "testable_genes_pine.tsv"))
+CMPS <- c("cold_needle", "cold_root", "drought_needle", "drought_root")
+tp <- merge(backbone[, .(pa_gene, ps_gene)], tg_s[, c("gene", CMPS), with = FALSE], by.x = "pa_gene", by.y = "gene", all.x = TRUE)
+tp <- merge(tp, tg_p[, c("gene", CMPS), with = FALSE], by.x = "ps_gene", by.y = "gene", all.x = TRUE, suffixes = c("_s", "_p"))
+for (cc in CMPS) tp[, (cc) := as.integer(fcoalesce(get(paste0(cc, "_s")), 0L) == 1L & fcoalesce(get(paste0(cc, "_p")), 0L) == 1L)]
+tp[, n_comparisons := cold_needle + cold_root + drought_needle + drought_root]
+tp <- tp[, c("pa_gene", "ps_gene", CMPS, "n_comparisons"), with = FALSE][order(pa_gene)]
+stopifnot(nrow(tp) == nrow(backbone))
+fwrite(tp, file.path(OUTDIR, "universes", "backbone_1to1_testability.tsv"), sep = "\t")
+fwrite(tp[n_comparisons >= 1, .(pa_gene, ps_gene, n_comparisons)], file.path(OUTDIR, "universes", "testable_pairs_1to1.tsv"), sep = "\t")
+cat(sprintf("  Testable 1:1 pairs: %d of %d (tested in 1/2/3/4 comparisons: %s)\n", tp[n_comparisons >= 1, .N], nrow(tp),
+            paste(tabulate(tp$n_comparisons, 4), collapse = "/")))
+
+# Cross-species Ka/Ks is reported as PAML YN00 dN/dS (cross_species_dnds_yn00.tsv; see table_s7 and
 # figure5). The backbone written above (pair list + coex_category) is the load-bearing output here.
 coex_cats <- setdiff(unique(backbone$coex_category), "not_coex")   # category list reused by the TE Fisher tests below
 
-# Write gene lists per category for GO enrichment (external tool)
-for (cat in unique(backbone$coex_category)) {
-  genes <- backbone[coex_category == cat, pa_gene]
+# Testable pairs (both genes ComPlEx nodes in >= 1 comparison; see testable_pairs_1to1.tsv above) for every category
+# test and gene list below.
+backbone_t <- merge(backbone, tp[n_comparisons >= 1, .(pa_gene, ps_gene)], by = c("pa_gene", "ps_gene"))
+
+# Write gene lists per category (spruce genes of TESTABLE 1:1 pairs) for GO enrichment and pN/pS by category
+for (cat in unique(backbone_t$coex_category)) {
+  genes <- backbone_t[coex_category == cat, pa_gene]
   fwrite(data.table(pa_gene = genes),
          file.path(OUTDIR, sprintf("category_genes_%s.tsv", cat)), sep = "\t")
 }
@@ -301,6 +350,8 @@ cat_counts_species <- backbone[, .(spruce_genes = uniqueN(pa_gene),
                                     pairs        = .N), by = coex_category]
 fwrite(cat_counts_species,
        file.path(OUTDIR, "category_counts_by_species.tsv"), sep = "\t")
+fwrite(backbone_t[, .(spruce_genes = uniqueN(pa_gene), pine_genes = uniqueN(ps_gene), pairs = .N), by = coex_category],
+       file.path(OUTDIR, "category_counts_by_species_testable.tsv"), sep = "\t")
 cat(sprintf("  Gene lists saved for GO enrichment (one file per category)\n"))
 
 # Item 3 extension: co-expression non-conserved genes — TE-promoter and KaKs links
@@ -311,7 +362,7 @@ prom_te_raw2 <- fread(file.path(SD_DIR, "pa_ps_promoter_te_results.tsv"))
 prom_pa2 <- prom_te_raw2[species == "PA",
   .(pa_gene = gene_id, pa_prom_te = as.logical(te_in_promoter))]
 
-backbone_te <- merge(backbone, prom_pa2, by = "pa_gene", all.x = TRUE)
+backbone_te <- merge(backbone_t, prom_pa2, by = "pa_gene", all.x = TRUE)   # testable pairs only
 te_by_cat <- backbone_te[!is.na(pa_prom_te), .(
   n               = .N,
   n_te_promoter   = sum(pa_prom_te),
@@ -350,11 +401,17 @@ cat("\n── Item 4: Popgen signals × co-expressolog ────────�
 log_source("sd_popgen_signals", file.path(SD_DIR, "sd_popgen_signals.tsv"))
 popgen <- fread(file.path(SD_DIR, "sd_popgen_signals.tsv"))
 setnames(popgen, "gene", "pa_gene")
+# PAV: ALL 198 top PLS-DA-loading presence-absence genes of Ahlgren Kalman et al. (2025)
+# (data/popgen/pav_top_loadings_198.tsv), not only the 95 of them that lie in duplicated blocks (the "pav" label of
+# sd_popgen_signals.tsv). Selection and GWAS labels of sd_popgen_signals.tsv are kept as they were.
+pav198 <- fread("data/popgen/pav_top_loadings_198.tsv")$gene
+popgen[, signal := vapply(strsplit(signal, ","), function(x) paste(setdiff(trimws(x), "pav"), collapse = ","), "")]
+popgen <- rbind(popgen[signal != ""], data.table(pa_gene = pav198, signal = "pav"), fill = TRUE)
 cat(sprintf("  sd_popgen_signals: %d genes\n", nrow(popgen)))
 
 # Use expression universe as background (universe_dt2 built in Item 1)
 # universe_dt2: one row per gene in expression universe with coex_category
-bb_pop <- merge(universe_dt2[, .(pa_gene, coex_category)],
+bb_pop <- merge(universe_dt2[testable == TRUE, .(pa_gene, coex_category)],   # testable genes only
                 popgen[, .(pa_gene, signal)],
                 by = "pa_gene", all.x = TRUE)
 bb_pop[is.na(signal), signal := "none"]
@@ -370,8 +427,8 @@ pop_coex_rate <- bb_pop[signal != "none", .(
   rate_conserved = round(mean(coex_category == "conserved"), 4)
 ), by = signal][order(signal)]
 cat("  Co-expressolog rate by popgen signal (in expression universe):\n")
-cat(sprintf("  Background rate (full universe): %.4f\n",
-            sum(universe_dt2$coex_category != "not_coex") / nrow(universe_dt2)))
+cat(sprintf("  Background rate (testable universe): %.4f\n",
+            universe_dt2[testable == TRUE, mean(coex_category != "not_coex")]))
 print(pop_coex_rate)
 fwrite(pop_coex_rate, file.path(OUTDIR, "popgen_coexpression_rate.tsv"), sep = "\t")
 
@@ -386,12 +443,14 @@ popgen_expanded <- rbindlist(lapply(seq_len(nrow(popgen)), function(i) {
   data.table(pa_gene = popgen$pa_gene[i], signal_indiv = sigs)
 }))
 
-n_total_pop <- nrow(universe_dt2)
-n_coex_pop  <- sum(universe_dt2$coex_category != "not_coex")
+n_total_pop <- universe_dt2[testable == TRUE, .N]
+n_coex_pop  <- universe_dt2[testable == TRUE, sum(coex_category != "not_coex")]
 signals_indiv <- unique(popgen_expanded$signal_indiv)
 pop_fisher <- rbindlist(lapply(signals_indiv, function(sig) {
   genes_sig <- unique(popgen_expanded[signal_indiv == sig, pa_gene])
   n_sig <- length(genes_sig)
+  if (n_sig == 0) return(NULL)
+  genes_sig <- intersect(genes_sig, universe_dt2[testable == TRUE, pa_gene]); n_sig <- length(genes_sig)
   if (n_sig == 0) return(NULL)
   n_pos <- sum(universe_dt2[pa_gene %in% genes_sig, coex_category != "not_coex"])
   fisher_enrich(n_pos, n_sig, n_coex_pop, n_total_pop, label = sig)

@@ -32,10 +32,13 @@ dependencies:
   - biopython>=1.79,<2        # version used: 1.87
   # ── Bioinformatics tools ──
   - paml=4.10.10              # yn00 (cross_species_dnds) + codeml M0 (dN/dS robustness supplementary)
-  - prank                     # codon-aware alignment for the dN/dS robustness supplementary (dnds_robustness_subsample)
+  - prank=251117              # codon-aware alignment for the dN/dS robustness supplementary (dnds_robustness_subsample); pinned 2026-10-22: alignments (and codeml values) differ between PRANK builds
   - meme                      # fimo — CHS3 / promoter TF-motif scan (Fig 6)
   - mafft                     # protein alignment (CHS phylogeny; codon-alignment guide)  [7.526]
   - blast                     # blastp / makeblastdb                                        [2.17.0]
+  - cairosvg                   # Figure 7 (figure7_axis_integration.py): SVG -> PDF
+  - cairo
+  - poppler                   # pdftocairo: Figure 7 PDF -> PNG
   # ── R + Bioconductor (DE, GO, figures, tables, integrative model) ──
   - r-base>=4.2
   - bioconductor-deseq2
